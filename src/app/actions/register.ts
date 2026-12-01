@@ -1,0 +1,174 @@
+"use server";
+
+import { randomUUID } from "crypto";
+import { adminDb, BUCKET } from "@/lib/supabase/admin";
+import type { ErrorCode } from "@/lib/i18n";
+import { CV_MAX, PORTFOLIO_MAX } from "@/lib/limits";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export type Slot = { slot_start: string; seats_left: number };
+
+/** Future times for a topic that still have at least one free instructor. */
+export async function getSlots(topicId: string): Promise<Slot[]> {
+  if (!UUID_RE.test(topicId)) return [];
+  const { data, error } = await adminDb().rpc("slot_availability", { p_topic: topicId });
+  if (error) {
+    console.error("slot_availability", error);
+    return [];
+  }
+  return (data as Slot[]).filter((s) => s.seats_left > 0);
+}
+
+export type UploadTargets = {
+  folder: string;
+  cv: { path: string; token: string };
+  portfolio: { path: string; token: string } | null;
+};
+
+/** Signed upload URLs so the browser uploads straight to private storage (no server size limits). */
+export async function createUploadTargets(withPortfolio: boolean): Promise<UploadTargets | { error: ErrorCode }> {
+  const open = await registrationOpen();
+  if (!open) return { error: "REGISTRATION_CLOSED" };
+  const folder = randomUUID();
+  const storage = adminDb().storage.from(BUCKET);
+  const cv = await storage.createSignedUploadUrl(`${folder}/cv.pdf`);
+  if (cv.error) return { error: "UPLOAD" };
+  let portfolio: UploadTargets["portfolio"] = null;
+  if (withPortfolio) {
+    const p = await storage.createSignedUploadUrl(`${folder}/portfolio.pdf`);
+    if (p.error) return { error: "UPLOAD" };
+    portfolio = { path: p.data.path, token: p.data.token };
+  }
+  return { folder, cv: { path: cv.data.path, token: cv.data.token }, portfolio };
+}
+
+async function registrationOpen() {
+  const { data } = await adminDb().from("settings").select("registration_deadline").eq("id", 1).single();
+  return !data?.registration_deadline || new Date(data.registration_deadline) > new Date();
+}
+
+export type RegistrationInput = {
+  fullName: string;
+  email: string;
+  phone: string;
+  institution: string;
+  major: string;
+  studyYear: string;
+  linkedinUrl: string;
+  careerGoals: string;
+  skills: string;
+  motivation: string;
+  topicId: string;
+  slotStart: string;
+  folder: string;
+  hasPortfolioFile: boolean;
+  portfolioUrl: string;
+  consent: boolean;
+  language: "en" | "id";
+};
+
+export type RegistrationResult =
+  | { ok: true; slotStart: string; topicId: string }
+  | { ok: false; error: ErrorCode };
+
+function clean(value: unknown, max = 2000) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function isHttpUrl(value: string) {
+  try {
+    const u = new URL(value);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export async function submitRegistration(raw: RegistrationInput): Promise<RegistrationResult> {
+  const input = {
+    fullName: clean(raw.fullName, 200),
+    email: clean(raw.email, 254).toLowerCase(),
+    phone: clean(raw.phone, 50),
+    institution: clean(raw.institution, 200),
+    major: clean(raw.major, 200),
+    studyYear: clean(raw.studyYear, 50),
+    linkedinUrl: clean(raw.linkedinUrl, 500),
+    careerGoals: clean(raw.careerGoals),
+    skills: clean(raw.skills),
+    motivation: clean(raw.motivation),
+    topicId: clean(raw.topicId, 36),
+    slotStart: clean(raw.slotStart, 40),
+    folder: clean(raw.folder, 36),
+    portfolioUrl: clean(raw.portfolioUrl, 500),
+  };
+
+  const required = [
+    input.fullName, input.email, input.phone, input.institution, input.major,
+    input.studyYear, input.careerGoals, input.skills, input.motivation,
+  ];
+  if (required.some((v) => !v)) return { ok: false, error: "REQUIRED" };
+  if (!EMAIL_RE.test(input.email)) return { ok: false, error: "EMAIL" };
+  if (input.linkedinUrl && !isHttpUrl(input.linkedinUrl)) return { ok: false, error: "URL" };
+  if (input.portfolioUrl && !isHttpUrl(input.portfolioUrl)) return { ok: false, error: "URL" };
+  if (!raw.consent) return { ok: false, error: "CONSENT" };
+  if (!UUID_RE.test(input.topicId)) return { ok: false, error: "INVALID_TOPIC" };
+  if (!input.slotStart || Number.isNaN(Date.parse(input.slotStart))) return { ok: false, error: "SLOT" };
+  if (!UUID_RE.test(input.folder)) return { ok: false, error: "CV_MISSING" };
+  if (!raw.hasPortfolioFile && !input.portfolioUrl) return { ok: false, error: "PORTFOLIO_MISSING" };
+
+  const db = adminDb();
+
+  // Check the uploaded files really exist and respect the size limits.
+  const { data: files, error: listError } = await db.storage.from(BUCKET).list(input.folder);
+  if (listError) return { ok: false, error: "UPLOAD" };
+  const size = (name: string) => {
+    const f = files?.find((x) => x.name === name);
+    return f ? Number(f.metadata?.size ?? 0) : null;
+  };
+  const cvSize = size("cv.pdf");
+  if (cvSize === null) return { ok: false, error: "CV_MISSING" };
+  if (cvSize > CV_MAX) return { ok: false, error: "CV_TOO_BIG" };
+  const portfolioSize = raw.hasPortfolioFile ? size("portfolio.pdf") : null;
+  if (raw.hasPortfolioFile && portfolioSize === null) return { ok: false, error: "UPLOAD" };
+  if (portfolioSize !== null && portfolioSize > PORTFOLIO_MAX) return { ok: false, error: "PORTFOLIO_TOO_BIG" };
+
+  const cvPath = `${input.folder}/cv.pdf`;
+  const portfolioPath = raw.hasPortfolioFile ? `${input.folder}/portfolio.pdf` : null;
+
+  const { data, error } = await db.rpc("submit_registration", {
+    p_email: input.email,
+    p_full_name: input.fullName,
+    p_phone: input.phone,
+    p_institution: input.institution,
+    p_major: input.major,
+    p_study_year: input.studyYear,
+    p_career_goals: input.careerGoals,
+    p_skills: input.skills,
+    p_linkedin_url: input.linkedinUrl,
+    p_motivation: input.motivation,
+    p_topic_id: input.topicId,
+    p_slot_start: input.slotStart,
+    p_cv_path: cvPath,
+    p_portfolio_path: portfolioPath,
+    p_portfolio_url: input.portfolioUrl,
+    p_language: raw.language === "id" ? "id" : "en",
+  });
+
+  if (error) {
+    const known: ErrorCode[] = ["SLOT_FULL", "REGISTRATION_CLOSED", "INVALID_TOPIC"];
+    const code = known.find((k) => error.message.includes(k));
+    if (!code) console.error("submit_registration", error);
+    return { ok: false, error: code ?? "UNKNOWN" };
+  }
+
+  // A resubmission replaces the earlier entry: remove its old files.
+  const result = data as { old_cv_path: string | null; old_portfolio_path: string | null };
+  const stale = [result.old_cv_path, result.old_portfolio_path].filter(
+    (p): p is string => !!p && !p.startsWith(`${input.folder}/`),
+  );
+  if (stale.length) await db.storage.from(BUCKET).remove(stale);
+
+  return { ok: true, slotStart: input.slotStart, topicId: input.topicId };
+}
