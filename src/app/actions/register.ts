@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { adminDb, BUCKET } from "@/lib/supabase/admin";
 import type { ErrorCode } from "@/lib/i18n";
 import { CV_MAX, PORTFOLIO_MAX } from "@/lib/limits";
+import { isEducation, isLookingFor } from "@/lib/options";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,6 +54,8 @@ export type RegistrationInput = {
   fullName: string;
   email: string;
   phone: string;
+  education: string;
+  lookingFor: string;
   institution: string;
   major: string;
   studyYear: string;
@@ -91,6 +94,8 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
     fullName: clean(raw.fullName, 200),
     email: clean(raw.email, 254).toLowerCase(),
     phone: clean(raw.phone, 50),
+    education: clean(raw.education, 10),
+    lookingFor: clean(raw.lookingFor, 20),
     institution: clean(raw.institution, 200),
     major: clean(raw.major, 200),
     studyYear: clean(raw.studyYear, 50),
@@ -105,10 +110,11 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   };
 
   const required = [
-    input.fullName, input.email, input.phone, input.institution, input.major,
+    input.fullName, input.email, input.phone, input.education, input.lookingFor, input.institution, input.major,
     input.studyYear, input.careerGoals, input.skills, input.motivation,
   ];
   if (required.some((v) => !v)) return { ok: false, error: "REQUIRED" };
+  if (!isEducation(input.education) || !isLookingFor(input.lookingFor)) return { ok: false, error: "REQUIRED" };
   if (!EMAIL_RE.test(input.email)) return { ok: false, error: "EMAIL" };
   if (input.linkedinUrl && !isHttpUrl(input.linkedinUrl)) return { ok: false, error: "URL" };
   if (input.portfolioUrl && !isHttpUrl(input.portfolioUrl)) return { ok: false, error: "URL" };
@@ -137,10 +143,12 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   const cvPath = `${input.folder}/cv.pdf`;
   const portfolioPath = raw.hasPortfolioFile ? `${input.folder}/portfolio.pdf` : null;
 
-  const { data, error } = await db.rpc("submit_registration", {
+  const { data, error } = await db.rpc("submit_registration_v2", {
     p_email: input.email,
     p_full_name: input.fullName,
     p_phone: input.phone,
+    p_education: input.education,
+    p_looking_for: input.lookingFor,
     p_institution: input.institution,
     p_major: input.major,
     p_study_year: input.studyYear,
@@ -159,7 +167,7 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   if (error) {
     const known: ErrorCode[] = ["SLOT_FULL", "REGISTRATION_CLOSED", "INVALID_TOPIC"];
     const code = known.find((k) => error.message.includes(k));
-    if (!code) console.error("submit_registration", error);
+    if (!code) console.error("submit_registration_v2", error);
     return { ok: false, error: code ?? "UNKNOWN" };
   }
 
