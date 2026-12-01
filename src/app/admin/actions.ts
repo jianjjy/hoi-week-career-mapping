@@ -192,3 +192,50 @@ export async function removeAdmin(fd: FormData) {
   check("admins", error);
   back("admins", undefined, "Admin removed.");
 }
+
+// ---------- Passwords ----------
+
+async function findAuthUserId(email: string) {
+  const db = adminDb();
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    const hit = data.users.find((u) => u.email?.toLowerCase() === email);
+    if (hit) return hit.id;
+    if (data.users.length < 200) return null;
+  }
+  return null;
+}
+
+/** Sets (or creates) the sign-in password for an instructor or admin email. */
+export async function setPassword(fd: FormData) {
+  await requireAdmin();
+  const tab = (str(fd, "tab") === "admins" ? "admins" : "instructors") as Tab;
+  const email = str(fd, "email").toLowerCase();
+  const password = String(fd.get("password") ?? "");
+  if (password.length < 8) back(tab, "Passwords need at least 8 characters.");
+
+  const db = adminDb();
+  const [instr, adm] = await Promise.all([
+    db.from("instructors").select("email").eq("email", email).maybeSingle(),
+    db.from("admins").select("email").eq("email", email).maybeSingle(),
+  ]);
+  const envAdmin = (process.env.ADMIN_EMAILS ?? "").toLowerCase().split(",").map((e) => e.trim()).includes(email);
+  if (!instr.data && !adm.data && !envAdmin) back(tab, "That email is not an instructor or admin.");
+
+  let error: { message: string } | null = null;
+  try {
+    const id = await findAuthUserId(email);
+    const res = id
+      ? await db.auth.admin.updateUserById(id, { password, email_confirm: true })
+      : await db.auth.admin.createUser({ email, password, email_confirm: true });
+    error = res.error;
+  } catch (e) {
+    error = e as { message: string };
+  }
+  if (error) {
+    console.error("setPassword", error);
+    back(tab, error.message.includes("weak") ? "That password is too weak. Try a longer one." : "Could not set the password.");
+  }
+  back(tab, undefined, `Password set for ${email}. Send it to them privately.`);
+}

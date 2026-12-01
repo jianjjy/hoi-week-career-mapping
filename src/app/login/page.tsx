@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto w-full max-w-md px-4 py-12">
       <h1 className="text-2xl font-semibold">Instructor sign-in</h1>
-      <p className="mb-6 mt-2 text-sm text-muted">We&apos;ll email you a link to sign in. No password needed.</p>
+      <p className="mb-6 mt-2 text-sm text-muted">Sign in with the email and password the organiser gave you.</p>
       <LoginForm initialError={error ? ERRORS[error] : undefined} />
     </main>
   );

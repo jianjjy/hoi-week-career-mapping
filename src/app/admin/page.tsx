@@ -16,6 +16,7 @@ import {
   removeApplicant,
   saveInstructor,
   saveTopic,
+  setPassword,
   updateSettings,
 } from "./actions";
 
@@ -295,7 +296,8 @@ export default async function AdminPage({
           <section className="card">
             <h2 className="section-title">Instructors</h2>
             <p className="mt-1 text-sm text-muted">
-              Instructors sign in at <span className="font-medium text-ink">/login</span> with the email listed here.
+              Instructors sign in at <span className="font-medium text-ink">/login</span> with the email listed here and a
+              password you set below. Send each instructor their password privately.
             </p>
             <div className="mt-4 space-y-3">
               {instructorList.map((i) => {
@@ -307,12 +309,15 @@ export default async function AdminPage({
                       <InstructorFields i={i} topics={topicList} />
                       <button className="btn-secondary">Save</button>
                     </form>
-                    <div className="mt-3 flex items-center justify-between text-sm text-muted">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
                       <span>{booked} booked</span>
-                      <form action={deleteInstructor}>
-                        <input type="hidden" name="id" value={i.id} />
-                        <button className="btn-danger">Remove</button>
-                      </form>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <PasswordForm email={i.email} tab="instructors" />
+                        <form action={deleteInstructor}>
+                          <input type="hidden" name="id" value={i.id} />
+                          <button className="btn-danger">Remove</button>
+                        </form>
+                      </div>
                     </div>
                   </div>
                 );
@@ -411,14 +416,23 @@ export default async function AdminPage({
             <p className="mt-1 text-sm text-muted">
               Admins can change everything on this page. Emails set in the ADMIN_EMAILS setting on Vercel are always admins.
             </p>
+            <div className="mt-4 rounded-xl border border-line p-4">
+              <p className="text-sm font-medium">Your password ({viewer.email})</p>
+              <div className="mt-2">
+                <PasswordForm email={viewer.email} tab="admins" />
+              </div>
+            </div>
             <ul className="mt-4 divide-y divide-line">
               {(admins.data ?? []).map((a) => (
-                <li key={a.email} className="flex items-center justify-between py-2 text-sm">
+                <li key={a.email} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   {a.email}
-                  <form action={removeAdmin}>
-                    <input type="hidden" name="email" value={a.email} />
-                    <button className="btn-danger">Remove</button>
-                  </form>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PasswordForm email={a.email} tab="admins" />
+                    <form action={removeAdmin}>
+                      <input type="hidden" name="email" value={a.email} />
+                      <button className="btn-danger">Remove</button>
+                    </form>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -433,6 +447,25 @@ export default async function AdminPage({
         )}
       </div>
     </main>
+  );
+}
+
+function PasswordForm({ email, tab }: { email: string; tab: "instructors" | "admins" }) {
+  return (
+    <form action={setPassword} className="flex items-center gap-2">
+      <input type="hidden" name="email" value={email} />
+      <input type="hidden" name="tab" value={tab} />
+      <input
+        name="password"
+        type="text"
+        minLength={8}
+        required
+        placeholder="New password (8+ characters)"
+        autoComplete="off"
+        className="input w-56 py-1 text-sm"
+      />
+      <button className="btn-small">Set password</button>
+    </form>
   );
 }
 
