@@ -12,7 +12,7 @@ Built with Next.js 15 and Supabase (database, private file storage, email sign-i
 
 ### 1. Supabase
 1. Create a free project at [supabase.com](https://supabase.com). Pick the Singapore region.
-2. Open **SQL Editor**, paste the whole of `supabase/migrations/0001_init.sql`, and run it. This creates the tables, the booking logic, the two topics (Animation, Documentary) and the private `applications` storage bucket.
+2. Open **SQL Editor**, paste the whole of `supabase/migrations/0001_init.sql` and run it, then do the same with `0002_grant_service_role.sql`. This creates the tables, the booking logic, the two topics (Animation, Documentary) and the private `applications` storage bucket.
 3. **Authentication → Sign In / Providers → Email**: keep Email enabled. Keep "Allow new users to sign up" on (the site itself only sends links to listed instructors and admins).
 4. **Authentication → URL Configuration**: set **Site URL** to your Vercel address, and add `https://YOUR-SITE.vercel.app/auth/callback` to **Redirect URLs**.
 5. **Project Settings → API**: copy the project URL, the anon/publishable key and the service_role/secret key.
