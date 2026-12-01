@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import StaffNav from "@/components/StaffNav";
 import { requireStaff } from "@/lib/auth";
 import { adminDb, BUCKET } from "@/lib/supabase/admin";
+import { educationLabel, lookingForLabel } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,9 @@ export default async function ApplicantPage({ params }: { params: Promise<{ id: 
 
   const info: [string, React.ReactNode][] = [
     ["Email", <a key="e" href={`mailto:${a.email}`} className="text-accent hover:underline">{a.email}</a>],
-    ["Phone / WhatsApp", a.phone],
+    ["WhatsApp", <a key="w" href={`https://wa.me/${String(a.phone).replace(/\D/g, "").replace(/^0/, "62")}`} target="_blank" rel="noreferrer" className="text-accent hover:underline">{a.phone}</a>],
+    ["Last education", educationLabel(a.education)],
+    ["Looking for", lookingForLabel(a.looking_for)],
     ["School / university", a.institution],
     ["Major", a.major],
     ["Year / semester", a.study_year],

@@ -2,6 +2,7 @@ import Link from "next/link";
 import StaffNav from "@/components/StaffNav";
 import { requireStaff } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
+import { educationLabel, lookingForLabel } from "@/lib/options";
 import { fmtDate, fmtDateTime, fmtTime, groupByDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,8 @@ type Row = {
   institution: string;
   major: string;
   study_year: string;
+  education: string | null;
+  looking_for: string | null;
   slot_start: string | null;
   topic_id: string;
   instructor_id: string | null;
@@ -35,7 +38,8 @@ export default async function InstructorPage({
   const topicName = new Map((topicsRes.data ?? []).map((t) => [t.id, t.name_en]));
   const instructorName = new Map((instructorsRes.data ?? []).map((i) => [i.id, i.name]));
 
-  const columns = "id, full_name, email, institution, major, study_year, slot_start, topic_id, instructor_id";
+  const columns =
+    "id, full_name, email, institution, major, study_year, education, looking_for, slot_start, topic_id, instructor_id";
 
   if (view === "schedule") {
     const { data } = await db
@@ -69,6 +73,9 @@ export default async function InstructorPage({
                         <span className="block truncate font-medium">{r.full_name}</span>
                         <span className="block truncate text-sm text-muted">
                           {r.major} · {r.institution} · {r.study_year}
+                        </span>
+                        <span className="block truncate text-sm text-muted">
+                          {educationLabel(r.education)} · {lookingForLabel(r.looking_for)}
                         </span>
                       </span>
                       <span className="text-sm text-accent">View CV →</span>
@@ -122,6 +129,7 @@ export default async function InstructorPage({
               <th>Time</th>
               <th>Instructor</th>
               <th>School / major</th>
+              <th>Education · looking for</th>
             </tr>
           </thead>
           <tbody>
@@ -142,11 +150,15 @@ export default async function InstructorPage({
                     {r.major} · {r.study_year}
                   </div>
                 </td>
+                <td>
+                  {educationLabel(r.education)}
+                  <div className="text-xs text-muted">{lookingForLabel(r.looking_for)}</div>
+                </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-6 text-center text-muted">
+                <td colSpan={6} className="py-6 text-center text-muted">
                   No applicants found.
                 </td>
               </tr>

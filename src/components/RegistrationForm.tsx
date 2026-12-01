@@ -6,6 +6,7 @@ import { dict, type ErrorCode, type Lang } from "@/lib/i18n";
 import { CV_MAX, PORTFOLIO_MAX } from "@/lib/limits";
 import { browserStorage } from "@/lib/supabase/browser";
 import { BUCKET_NAME } from "@/lib/bucket";
+import { EDUCATION, LOOKING_FOR } from "@/lib/options";
 import { fmtDate, fmtDateTime, fmtTime, groupByDate } from "@/lib/time";
 
 export type PublicTopic = { id: string; name_en: string; name_id: string };
@@ -20,6 +21,8 @@ const empty = {
   fullName: "",
   email: "",
   phone: "",
+  education: "",
+  lookingFor: "",
   institution: "",
   major: "",
   studyYear: "",
@@ -53,7 +56,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
   }, [lang]);
 
   const [fields, setFields] = useState(empty);
-  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setFields((f) => ({ ...f, [k]: e.target.value }));
 
   const [topicId, setTopicId] = useState("");
@@ -261,6 +264,45 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
             <Field label={t.phone} required>
               <input className="input" type="tel" value={fields.phone} onChange={set("phone")} required autoComplete="tel" />
             </Field>
+            <Field label={t.education} required>
+              <select className="input" value={fields.education} onChange={set("education")} required>
+                <option value="" disabled>
+                  {t.choose}
+                </option>
+                {EDUCATION.map((o) => (
+                  <option key={o.code} value={o.code}>
+                    {o[lang]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <fieldset>
+            <legend className="label">
+              {t.lookingFor} <span className="text-accent">*</span>
+            </legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {LOOKING_FOR.map((o) => (
+                <label
+                  key={o.code}
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition ${
+                    fields.lookingFor === o.code ? "border-accent bg-accent-soft" : "border-line hover:border-muted"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="lookingFor"
+                    value={o.code}
+                    checked={fields.lookingFor === o.code}
+                    onChange={set("lookingFor")}
+                    className="accent-[var(--accent)]"
+                  />
+                  {o[lang]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t.institution} required>
               <input className="input" value={fields.institution} onChange={set("institution")} required />
             </Field>
