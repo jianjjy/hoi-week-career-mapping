@@ -30,12 +30,9 @@ async function notifyCalled(applicantId: string) {
   ]);
   const label = queueLabel(topic.data?.name_en, a.queue_number);
   const place = inst.data?.desk?.trim() || inst.data?.name || "";
-  const id = a.language === "id";
   await notifyApplicant(a.id, {
-    title: id ? `Giliranmu! ${label}` : `It's your turn! ${label}`,
-    body: id
-      ? `Silakan menuju ke ${place || "area career mapping"} sekarang.`
-      : `Please go to ${place || "the career mapping area"} now.`,
+    title: `Giliranmu! ${label}`,
+    body: `Silakan menuju ke ${place || "area career mapping"} sekarang.`,
     url: `/ticket/${a.ticket_token}`,
     tag: "called",
     urgent: true,
@@ -48,11 +45,8 @@ async function notifyAlmost(ids: string[]) {
   await Promise.all(
     (data ?? []).map((a) =>
       notifyApplicant(a.id, {
-        title: a.language === "id" ? "Sebentar lagi giliranmu" : "Almost your turn",
-        body:
-          a.language === "id"
-            ? "Kamu hampir dipanggil. Mohon tetap di dekat area career mapping."
-            : "You're nearly up. Please stay close to the career mapping area.",
+        title: "Sebentar lagi giliranmu",
+        body: "Kamu hampir dipanggil. Mohon tetap di dekat area career mapping.",
         url: `/ticket/${a.ticket_token}`,
         tag: "almost",
       }),

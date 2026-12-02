@@ -37,24 +37,9 @@ const empty = {
 const fileKey = (f: File | null) => (f ? `${f.name}:${f.size}:${f.lastModified}` : "");
 
 export default function RegistrationForm({ topics, deadline, closed }: Props) {
-  const [lang, setLang] = useState<Lang>("en");
+  // The applicant side is Indonesian only.
+  const lang: Lang = "id";
   const t = dict[lang];
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("lang");
-      if (saved === "en" || saved === "id") setLang(saved);
-    } catch {}
-  }, []);
-  const changeLang = (l: Lang) => {
-    setLang(l);
-    try {
-      localStorage.setItem("lang", l);
-    } catch {}
-  };
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
 
   const [fields, setFields] = useState(empty);
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -157,37 +142,19 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
     }
   };
 
-  const langToggle = (
-    <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-sm" role="group" aria-label="Language">
-      {(["en", "id"] as const).map((l) => (
-        <button
-          key={l}
-          type="button"
-          onClick={() => changeLang(l)}
-          aria-pressed={lang === l}
-          className={`rounded-full px-3 py-1 font-medium transition ${
-            lang === l ? "bg-ink text-surface" : "text-muted hover:text-ink"
-          }`}
-        >
-          {l.toUpperCase()}
-        </button>
-      ))}
-    </div>
-  );
-
   const ticketBanner = savedTicket && (
     <a
       href={`/ticket/${savedTicket}`}
-      className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent-soft px-4 py-3 text-sm"
+      className="panel mb-6 flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-5 sm:py-4"
     >
       <span>{t.haveTicket}</span>
-      <span className="font-semibold text-accent">{t.viewTicket} →</span>
+      <span className="font-bold">{t.viewTicket} →</span>
     </a>
   );
 
   if (closed) {
     return (
-      <Shell toggle={langToggle} title={t.title}>
+      <Shell title={t.title}>
         {ticketBanner}
         <div className="card text-center">
           <h2 className="text-xl font-semibold">{t.closedTitle}</h2>
@@ -200,7 +167,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
   const busy = status !== "idle";
 
   return (
-    <Shell toggle={langToggle} title={t.title}>
+    <Shell title={t.title}>
       {ticketBanner}
       <p className="text-muted">{t.intro}</p>
       {deadline && (
@@ -243,7 +210,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
               {LOOKING_FOR.map((o) => (
                 <label
                   key={o.code}
-                  className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition ${
+                  className={`flex cursor-pointer items-center gap-3 rounded-[10px] border px-3 py-2.5 text-sm transition ${
                     fields.lookingFor === o.code ? "border-accent bg-accent-soft" : "border-line hover:border-muted"
                   }`}
                 >
@@ -295,7 +262,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
               {topics.map((topic) => (
                 <label
                   key={topic.id}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${
+                  className={`flex cursor-pointer items-center gap-3 rounded-[10px] border-2 p-4 transition ${
                     topicId === topic.id ? "border-accent bg-accent-soft" : "border-line hover:border-muted"
                   }`}
                 >
@@ -307,7 +274,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
                     onChange={() => setTopicId(topic.id)}
                     className="accent-[var(--accent)]"
                   />
-                  <span className="font-medium">{lang === "id" ? topic.name_id : topic.name_en}</span>
+                  <span className="headline text-3xl">{lang === "id" ? topic.name_id : topic.name_en}</span>
                 </label>
               ))}
             </div>
@@ -342,7 +309,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
           </p>
         )}
 
-        <button type="submit" disabled={busy} className="btn-primary w-full sm:w-auto">
+        <button type="submit" disabled={busy} className="btn-primary w-full py-3.5 text-base sm:w-auto sm:px-10">
           {status === "uploading" ? t.uploading : status === "submitting" ? t.submitting : t.submit}
         </button>
       </form>
@@ -350,15 +317,14 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
   );
 }
 
-function Shell({ toggle, title, children }: { toggle: React.ReactNode; title: string; children: React.ReactNode }) {
+function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold sm:text-3xl">{title}</h1>
-        {toggle}
-      </div>
-      {children}
-    </main>
+    <div className="batik-ground">
+      <main className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-10">
+        <h1 className="headline mb-4 text-6xl sm:text-8xl">{title}</h1>
+        {children}
+      </main>
+    </div>
   );
 }
 

@@ -8,13 +8,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   if (!TOKEN_RE.test(token)) return new NextResponse("Not found", { status: 404 });
   return NextResponse.json(
     {
-      name: "HoI Week Queue",
-      short_name: "HoI Queue",
+      name: "HOI Week 2026 Antrean",
+      short_name: "HOI Antrean",
       start_url: `/ticket/${token}`,
       scope: "/",
       display: "standalone",
-      background_color: "#f6f5f2",
-      theme_color: "#d9480f",
+      background_color: "#cddbf4",
+      theme_color: "#1800ad",
       icons: [
         { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
         { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
