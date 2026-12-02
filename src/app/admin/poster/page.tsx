@@ -1,4 +1,4 @@
-import QRCode from "qrcode";
+import * as QRCode from "qrcode";
 import { requireAdmin } from "@/lib/auth";
 import { siteOrigin } from "@/lib/origin";
 import { adminDb } from "@/lib/supabase/admin";
