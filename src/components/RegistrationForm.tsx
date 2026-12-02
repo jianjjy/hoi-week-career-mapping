@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { createUploadTargets, getSlots, submitRegistration, type Slot } from "@/app/actions/register";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createUploadTargets, submitRegistration } from "@/app/actions/register";
 import { dict, type ErrorCode, type Lang } from "@/lib/i18n";
 import { CV_MAX, PORTFOLIO_MAX } from "@/lib/limits";
 import { browserStorage } from "@/lib/supabase/browser";
 import { BUCKET_NAME } from "@/lib/bucket";
 import { EDUCATION, LOOKING_FOR } from "@/lib/options";
-import { fmtDate, fmtDateTime, fmtTime, groupByDate } from "@/lib/time";
+import { fmtDateTime } from "@/lib/time";
 
 export type PublicTopic = { id: string; name_en: string; name_id: string };
 
@@ -59,33 +60,21 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setFields((f) => ({ ...f, [k]: e.target.value }));
 
+  const router = useRouter();
   const [topicId, setTopicId] = useState("");
-  const [slots, setSlots] = useState<Slot[] | null>(null);
-  const [slotStart, setSlotStart] = useState("");
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [portfolioFile, setPortfolioFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
   const [status, setStatus] = useState<"idle" | "uploading" | "submitting">("idle");
   const [error, setError] = useState<ErrorCode | null>(null);
   const [uploaded, setUploaded] = useState<{ folder: string; key: string } | null>(null);
-  const [done, setDone] = useState<{ slotStart: string; topicId: string } | null>(null);
-
-  const loadSlots = async (id: string) => {
-    setSlots(null);
-    setSlots(await getSlots(id));
-  };
-
+  // A ticket this phone already has (saved after joining), so a second scan leads back to it.
+  const [savedTicket, setSavedTicket] = useState<string | null>(null);
   useEffect(() => {
-    if (!topicId) return;
-    setSlotStart("");
-    void loadSlots(topicId);
-  }, [topicId]);
-
-  const slotGroups = useMemo(() => groupByDate(slots ?? [], (s) => s.slot_start), [slots]);
-  const topicName = (id: string) => {
-    const topic = topics.find((x) => x.id === id);
-    return topic ? (lang === "id" ? topic.name_id : topic.name_en) : "";
-  };
+    try {
+      setSavedTicket(localStorage.getItem("ticket"));
+    } catch {}
+  }, []);
 
   const pickFile = (kind: "cv" | "portfolio") => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
@@ -113,7 +102,6 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
     e.preventDefault();
     setError(null);
     if (!topicId) return setError("INVALID_TOPIC");
-    if (!slotStart) return setError("SLOT");
     if (!cvFile) return setError("CV_MISSING");
     if (!portfolioFile && !fields.portfolioUrl.trim()) return setError("PORTFOLIO_MISSING");
     if (!consent) return setError("CONSENT");
@@ -148,41 +136,25 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
       const result = await submitRegistration({
         ...fields,
         topicId,
-        slotStart,
         folder,
         hasPortfolioFile: !!portfolioFile,
         consent,
         language: lang,
       });
-      setStatus("idle");
       if (result.ok) {
-        setDone({ slotStart: result.slotStart, topicId: result.topicId });
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        try {
+          localStorage.setItem("ticket", result.token);
+        } catch {}
+        router.push(`/ticket/${result.token}`);
       } else {
+        setStatus("idle");
         setError(result.error);
-        if (result.error === "SLOT_FULL") {
-          setSlotStart("");
-          void loadSlots(topicId);
-        }
       }
     } catch (err) {
       console.error(err);
       setStatus("idle");
       setError("UPLOAD");
     }
-  };
-
-  const reset = () => {
-    setFields(empty);
-    setTopicId("");
-    setSlots(null);
-    setSlotStart("");
-    setCvFile(null);
-    setPortfolioFile(null);
-    setConsent(false);
-    setUploaded(null);
-    setDone(null);
-    setError(null);
   };
 
   const langToggle = (
@@ -203,38 +175,23 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
     </div>
   );
 
+  const ticketBanner = savedTicket && (
+    <a
+      href={`/ticket/${savedTicket}`}
+      className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent-soft px-4 py-3 text-sm"
+    >
+      <span>{t.haveTicket}</span>
+      <span className="font-semibold text-accent">{t.viewTicket} →</span>
+    </a>
+  );
+
   if (closed) {
     return (
       <Shell toggle={langToggle} title={t.title}>
+        {ticketBanner}
         <div className="card text-center">
           <h2 className="text-xl font-semibold">{t.closedTitle}</h2>
           <p className="mt-2 text-muted">{t.closedBody}</p>
-        </div>
-      </Shell>
-    );
-  }
-
-  if (done) {
-    return (
-      <Shell toggle={langToggle} title={t.title}>
-        <div className="card text-center">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-accent-soft text-2xl text-accent">✓</div>
-          <h2 className="text-2xl font-semibold">{t.thanksTitle}</h2>
-          <p className="mt-2 text-muted">{t.thanksBody}</p>
-          <dl className="mx-auto mt-6 grid max-w-sm gap-3 text-left">
-            <div className="rounded-lg bg-canvas p-3">
-              <dt className="text-xs uppercase tracking-wide text-muted">{t.thanksTopic}</dt>
-              <dd className="font-medium">{topicName(done.topicId)}</dd>
-            </div>
-            <div className="rounded-lg bg-canvas p-3">
-              <dt className="text-xs uppercase tracking-wide text-muted">{t.thanksTime}</dt>
-              <dd className="font-medium">{fmtDateTime(done.slotStart, lang)} WIB</dd>
-            </div>
-          </dl>
-          <p className="mt-6 text-sm text-muted">{t.thanksNote}</p>
-          <button type="button" onClick={reset} className="btn-secondary mt-6">
-            {t.registerAnother}
-          </button>
         </div>
       </Shell>
     );
@@ -244,6 +201,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
 
   return (
     <Shell toggle={langToggle} title={t.title}>
+      {ticketBanner}
       <p className="text-muted">{t.intro}</p>
       {deadline && (
         <p className="mt-2 text-sm text-muted">
@@ -355,43 +313,6 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
             </div>
           </fieldset>
 
-          <div>
-            <p className="label">
-              {t.time} <span className="text-accent">*</span>
-            </p>
-            {!topicId ? (
-              <p className="mt-2 text-sm text-muted">{t.pickTopicFirst}</p>
-            ) : slots === null ? (
-              <p className="mt-2 text-sm text-muted">{t.loadingSlots}</p>
-            ) : slots.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">{t.noSlots}</p>
-            ) : (
-              <div className="mt-2 space-y-4">
-                {slotGroups.map(([day, daySlots]) => (
-                  <div key={day}>
-                    <p className="mb-2 text-sm font-medium">{fmtDate(daySlots[0].slot_start, lang)}</p>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                      {daySlots.map((s) => (
-                        <button
-                          type="button"
-                          key={s.slot_start}
-                          onClick={() => setSlotStart(s.slot_start)}
-                          aria-pressed={slotStart === s.slot_start}
-                          className={`rounded-lg border px-2 py-2 text-sm font-medium tabular-nums transition ${
-                            slotStart === s.slot_start
-                              ? "border-accent bg-accent text-white"
-                              : "border-line hover:border-accent"
-                          }`}
-                        >
-                          {fmtTime(s.slot_start)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </section>
 
         <section className="card space-y-4">

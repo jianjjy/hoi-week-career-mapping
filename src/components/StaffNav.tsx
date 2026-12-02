@@ -15,7 +15,7 @@ export default function StaffNav({ viewer, active }: { viewer: Viewer; active: "
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <nav className="flex flex-wrap gap-1">
-        {viewer.instructor && tab("schedule", "/instructor", "My schedule")}
+        {viewer.instructor && tab("schedule", "/instructor", "My queue")}
         {tab("all", "/instructor?view=all", "All applicants")}
         {viewer.isAdmin && tab("admin", "/admin", "Admin")}
       </nav>

@@ -14,7 +14,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${geistSans.variable} min-h-screen font-sans antialiased`}>
-        <header className="border-b border-line bg-surface">
+        <header className="border-b border-line bg-surface print:hidden">
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
             {/* Logo placeholder: replace with <Image src="/logo.png" …/> when the logo arrives. */}
             <Link href="/" className="flex items-center gap-2 font-semibold">

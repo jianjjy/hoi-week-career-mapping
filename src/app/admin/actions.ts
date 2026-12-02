@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb, BUCKET } from "@/lib/supabase/admin";
-import { jakartaToISO, localInputToISO } from "@/lib/time";
+import { localInputToISO } from "@/lib/time";
 
-type Tab = "event" | "topics" | "instructors" | "bookings" | "admins";
+type Tab = "event" | "topics" | "instructors" | "queue" | "admins";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 
@@ -25,70 +25,25 @@ function check(tab: Tab, error: { message: string; code?: string } | null, frien
   back(tab, hit ? hit[1] : "Saving failed. Please try again.");
 }
 
-// ---------- Event settings & sessions ----------
+// ---------- Event settings ----------
 
 export async function updateSettings(fd: FormData) {
   await requireAdmin();
   const deadline = str(fd, "registration_deadline");
   const slotMinutes = Number(str(fd, "slot_minutes"));
-  if (!Number.isInteger(slotMinutes) || slotMinutes < 5 || slotMinutes > 120) back("event", "Slot length must be 5 to 120 minutes.");
+  if (!Number.isInteger(slotMinutes) || slotMinutes < 5 || slotMinutes > 120) back("event", "Session length must be 5 to 120 minutes.");
   const { error } = await adminDb()
     .from("settings")
     .update({
       event_name: str(fd, "event_name") || "HoI Week Career Mapping",
       registration_deadline: deadline ? localInputToISO(deadline) : null,
       slot_minutes: slotMinutes,
+      queue_open: fd.get("queue_open") === "on",
       updated_at: new Date().toISOString(),
     })
     .eq("id", 1);
   check("event", error);
   back("event", undefined, "Settings saved.");
-}
-
-export async function addSession(fd: FormData) {
-  await requireAdmin();
-  const date = str(fd, "date");
-  const start = str(fd, "start");
-  const end = str(fd, "end");
-  if (!date || !start || !end) back("event", "Pick a date, start time and end time.");
-  const starts_at = jakartaToISO(date, start);
-  const ends_at = jakartaToISO(date, end);
-  if (ends_at <= starts_at) back("event", "The end time must be after the start time.");
-  const { error } = await adminDb().from("event_sessions").insert({ starts_at, ends_at });
-  check("event", error);
-  back("event", undefined, "Session added.");
-}
-
-export async function deleteSession(fd: FormData) {
-  await requireAdmin();
-  const { error } = await adminDb().from("event_sessions").delete().eq("id", str(fd, "id"));
-  check("event", error);
-  back("event", undefined, "Session removed. Existing bookings in it were kept.");
-}
-
-export async function addBlock(fd: FormData) {
-  await requireAdmin();
-  const slot = str(fd, "slot");
-  if (!slot) back("event", "Pick a time to block.");
-  const target = str(fd, "target"); // "", "topic:<id>" or "instructor:<id>"
-  const [kind, id] = target.split(":");
-  const { error } = await adminDb()
-    .from("blocked_slots")
-    .insert({
-      slot_start: slot,
-      topic_id: kind === "topic" ? id : null,
-      instructor_id: kind === "instructor" ? id : null,
-      note: str(fd, "note") || null,
-    });
-  check("event", error);
-  back("event", undefined, "Time blocked. Existing bookings at that time were kept.");
-}
-
-export async function deleteBlock(fd: FormData) {
-  await requireAdmin();
-  const { error } = await adminDb().from("blocked_slots").delete().eq("id", str(fd, "id"));
-  check("event", error);
-  back("event", undefined, "Block removed.");
 }
 
 // ---------- Topics ----------
@@ -127,6 +82,7 @@ export async function saveInstructor(fd: FormData) {
     name: str(fd, "name"),
     email: str(fd, "email").toLowerCase(),
     topic_id: str(fd, "topic_id"),
+    desk: str(fd, "desk") || null,
     active: fd.get("active") === "on",
   };
   if (!row.name || !row.email || !row.topic_id) back("instructors", "Name, email and topic are required.");
@@ -140,26 +96,29 @@ export async function deleteInstructor(fd: FormData) {
   await requireAdmin();
   const { error } = await adminDb().from("instructors").delete().eq("id", str(fd, "id"));
   check("instructors", error);
-  back("instructors", undefined, "Instructor removed. Their bookings are now unassigned; move them on the Bookings tab.");
+  back("instructors", undefined, "Instructor removed.");
 }
 
-// ---------- Bookings ----------
+// ---------- Queue ----------
 
-export async function moveBooking(fd: FormData) {
+/** Puts someone back in line at their original number (e.g. a no-show who came back). */
+export async function requeue(fd: FormData) {
   await requireAdmin();
-  const { error } = await adminDb().rpc("admin_move_booking", {
-    p_applicant: str(fd, "applicant_id"),
-    p_instructor: str(fd, "instructor_id"),
-    p_slot_start: str(fd, "slot"),
-  });
-  check("bookings", error, {
-    SLOT_TAKEN: "That instructor already has someone at that time.",
-    INVALID_SLOT: "That time is not part of the event schedule.",
-    INVALID_INSTRUCTOR: "Pick an instructor.",
-    "23505": "That instructor already has someone at that time.",
-  });
-  back("bookings", undefined, "Booking moved.");
+  const { error } = await adminDb()
+    .from("applicants")
+    .update({ queue_status: "waiting", instructor_id: null, called_at: null, finished_at: null })
+    .eq("id", str(fd, "applicant_id"));
+  check("queue", error);
+  back("queue", undefined, "Back in the queue.");
 }
+
+export async function setQueueOpen(fd: FormData) {
+  await requireAdmin();
+  const { error } = await adminDb().from("settings").update({ queue_open: str(fd, "open") === "1" }).eq("id", 1);
+  check("queue", error);
+  back("queue", undefined, str(fd, "open") === "1" ? "The queue is open." : "The queue is closed. People already waiting stay in line.");
+}
+
 
 export async function removeApplicant(fd: FormData) {
   await requireAdmin();
@@ -167,10 +126,10 @@ export async function removeApplicant(fd: FormData) {
   const id = str(fd, "applicant_id");
   const { data } = await db.from("applicants").select("cv_path, portfolio_path").eq("id", id).maybeSingle();
   const { error } = await db.from("applicants").delete().eq("id", id);
-  check("bookings", error);
+  check("queue", error);
   const files = [data?.cv_path, data?.portfolio_path].filter((p): p is string => !!p);
   if (files.length) await db.storage.from(BUCKET).remove(files);
-  back("bookings", undefined, "Applicant and their files removed.");
+  back("queue", undefined, "Applicant and their files removed.");
 }
 
 // ---------- Admins ----------
