@@ -2,9 +2,14 @@
 
 Registration site for HoI Week career mapping sessions.
 
-- **Applicants** (`/`): fill in a profile, upload a CV (PDF, max 5 MB) and a portfolio (PDF up to 20 MB and/or a link), pick a topic and a 15-minute time. An instructor of that topic who is free at that time is assigned automatically. Submitting again with the same email replaces the earlier registration. English and Bahasa Indonesia.
-- **Instructors** (`/login` → `/instructor`): sign in with an emailed link, see their own schedule with each applicant's CV, or browse all applicants. View only.
-- **Admin** (`/admin`): event dates and hours, registration deadline, session length, topics, instructors (their number per topic = seats per time), blocked times, moving or removing bookings, and admins.
+Works like a cafe queue:
+
+- **Applicants** scan the QR poster, which opens `/`. They fill in their profile, upload a CV (PDF, max 5 MB) and a portfolio (PDF up to 20 MB and/or a link), pick a topic, and get a queue number like `A-007`. Their ticket page (`/ticket/…`) updates live: people ahead, estimated wait, and "It's your turn, go to Table 2" when called. English and Bahasa Indonesia.
+- **Notifications**: on the ticket page applicants tap "Turn on notifications" (Web Push). Their phone gets a notification when they are almost up and when they are called, even with the screen locked. On iPhone this only works after "Add to Home Screen" (iOS 16.4+); the page explains this. If notifications are off, the open page rings and vibrates instead, and the `/board` screen shows who is being called.
+- **Instructors** (`/login` → `/instructor`) see their topic's queue and press **Call next**. Each topic has one line; any free instructor of that topic calls the next number. They can mark a no-show, ring the phone again, or open the applicant's profile and CV.
+- **Admin** (`/admin`): open/close the queue, see everyone's status, put someone back in line, topics, instructors (with a desk/table name shown to applicants), admins, the printable QR poster (`/admin/poster`) and the "now serving" screen (`/board`).
+
+The push keys are created automatically on first use and stored in the database, so there is nothing extra to set up.
 
 Built with Next.js 15 and Supabase (database, private file storage, email sign-in). All data access goes through the server with the service key; the database has row-level security on with no public policies.
 
@@ -12,7 +17,7 @@ Built with Next.js 15 and Supabase (database, private file storage, email sign-i
 
 ### 1. Supabase
 1. Create a free project at [supabase.com](https://supabase.com). Pick the Singapore region.
-2. Open **SQL Editor**, paste the whole of `supabase/migrations/0001_init.sql`, and run it. This creates the tables, the booking logic, the two topics (Animation, Documentary) and the private `applications` storage bucket.
+2. Open **SQL Editor**, paste the whole of `supabase/migrations/0001_init.sql`, and run it, then the other files in `supabase/migrations/` in order. This creates the tables, the booking logic, the two topics (Animation, Documentary) and the private `applications` storage bucket.
 3. **Authentication → Sign In / Providers → Email**: keep Email enabled. Keep "Allow new users to sign up" on (the site itself only sends links to listed instructors and admins).
 4. **Authentication → URL Configuration**: set **Site URL** to your Vercel address, and add `https://YOUR-SITE.vercel.app/auth/callback` to **Redirect URLs**.
 5. **Project Settings → API**: copy the project URL, the anon/publishable key and the service_role/secret key.
@@ -26,9 +31,8 @@ Built with Next.js 15 and Supabase (database, private file storage, email sign-i
 
 ### 3. First run
 1. Open `/login`, enter your admin email, and click the link in the email.
-2. In **Admin → Event & schedule**: set the registration deadline and add the event dates and hours.
-3. In **Admin → Instructors**: add the instructors with their emails and topics.
-4. Share the main page link with applicants.
+2. In **Admin → Instructors**: add the instructors with their emails, topics and desk names, and set their passwords.
+3. In **Admin → Settings & QR**: print the QR poster and open the "now serving" screen on a TV.
 
 ## Branding
 Colours are tokens at the top of `src/app/globals.css`. The logo placeholder is in `src/app/layout.tsx`; put the logo file in `public/` and swap it in.

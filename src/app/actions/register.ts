@@ -9,19 +9,6 @@ import { isEducation, isLookingFor } from "@/lib/options";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type Slot = { slot_start: string; seats_left: number };
-
-/** Future times for a topic that still have at least one free instructor. */
-export async function getSlots(topicId: string): Promise<Slot[]> {
-  if (!UUID_RE.test(topicId)) return [];
-  const { data, error } = await adminDb().rpc("slot_availability", { p_topic: topicId });
-  if (error) {
-    console.error("slot_availability", error);
-    return [];
-  }
-  return (data as Slot[]).filter((s) => s.seats_left > 0);
-}
-
 export type UploadTargets = {
   folder: string;
   cv: { path: string; token: string };
@@ -31,7 +18,7 @@ export type UploadTargets = {
 /** Signed upload URLs so the browser uploads straight to private storage (no server size limits). */
 export async function createUploadTargets(withPortfolio: boolean): Promise<UploadTargets | { error: ErrorCode }> {
   const open = await registrationOpen();
-  if (!open) return { error: "REGISTRATION_CLOSED" };
+  if (!open) return { error: "QUEUE_CLOSED" };
   const folder = randomUUID();
   const storage = adminDb().storage.from(BUCKET);
   const cv = await storage.createSignedUploadUrl(`${folder}/cv.pdf`);
@@ -46,7 +33,8 @@ export async function createUploadTargets(withPortfolio: boolean): Promise<Uploa
 }
 
 async function registrationOpen() {
-  const { data } = await adminDb().from("settings").select("registration_deadline").eq("id", 1).single();
+  const { data } = await adminDb().from("settings").select("registration_deadline, queue_open").eq("id", 1).single();
+  if (data && data.queue_open === false) return false;
   return !data?.registration_deadline || new Date(data.registration_deadline) > new Date();
 }
 
@@ -64,7 +52,6 @@ export type RegistrationInput = {
   skills: string;
   motivation: string;
   topicId: string;
-  slotStart: string;
   folder: string;
   hasPortfolioFile: boolean;
   portfolioUrl: string;
@@ -73,7 +60,7 @@ export type RegistrationInput = {
 };
 
 export type RegistrationResult =
-  | { ok: true; slotStart: string; topicId: string }
+  | { ok: true; token: string; existing: boolean }
   | { ok: false; error: ErrorCode };
 
 function clean(value: unknown, max = 2000) {
@@ -104,7 +91,6 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
     skills: clean(raw.skills),
     motivation: clean(raw.motivation),
     topicId: clean(raw.topicId, 36),
-    slotStart: clean(raw.slotStart, 40),
     folder: clean(raw.folder, 36),
     portfolioUrl: clean(raw.portfolioUrl, 500),
   };
@@ -120,7 +106,6 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   if (input.portfolioUrl && !isHttpUrl(input.portfolioUrl)) return { ok: false, error: "URL" };
   if (!raw.consent) return { ok: false, error: "CONSENT" };
   if (!UUID_RE.test(input.topicId)) return { ok: false, error: "INVALID_TOPIC" };
-  if (!input.slotStart || Number.isNaN(Date.parse(input.slotStart))) return { ok: false, error: "SLOT" };
   if (!UUID_RE.test(input.folder)) return { ok: false, error: "CV_MISSING" };
   if (!raw.hasPortfolioFile && !input.portfolioUrl) return { ok: false, error: "PORTFOLIO_MISSING" };
 
@@ -143,7 +128,7 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   const cvPath = `${input.folder}/cv.pdf`;
   const portfolioPath = raw.hasPortfolioFile ? `${input.folder}/portfolio.pdf` : null;
 
-  const { data, error } = await db.rpc("submit_registration_v2", {
+  const { data, error } = await db.rpc("join_queue", {
     p_email: input.email,
     p_full_name: input.fullName,
     p_phone: input.phone,
@@ -157,7 +142,6 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
     p_linkedin_url: input.linkedinUrl,
     p_motivation: input.motivation,
     p_topic_id: input.topicId,
-    p_slot_start: input.slotStart,
     p_cv_path: cvPath,
     p_portfolio_path: portfolioPath,
     p_portfolio_url: input.portfolioUrl,
@@ -165,18 +149,31 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   });
 
   if (error) {
-    const known: ErrorCode[] = ["SLOT_FULL", "REGISTRATION_CLOSED", "INVALID_TOPIC"];
+    const known: ErrorCode[] = ["QUEUE_CLOSED", "INVALID_TOPIC"];
     const code = known.find((k) => error.message.includes(k));
-    if (!code) console.error("submit_registration_v2", error);
+    if (!code) console.error("join_queue", error);
     return { ok: false, error: code ?? "UNKNOWN" };
   }
 
-  // A resubmission replaces the earlier entry: remove its old files.
-  const result = data as { old_cv_path: string | null; old_portfolio_path: string | null };
+  const result = data as {
+    token: string;
+    existing: boolean;
+    old_cv_path?: string | null;
+    old_portfolio_path?: string | null;
+  };
+
+  if (result.existing) {
+    // This email already has a live ticket: keep it and drop the files just uploaded.
+    const fresh = [cvPath, portfolioPath].filter((p): p is string => !!p);
+    await db.storage.from(BUCKET).remove(fresh);
+    return { ok: true, token: result.token, existing: true };
+  }
+
+  // A finished ticket was replaced by this new one: remove its old files.
   const stale = [result.old_cv_path, result.old_portfolio_path].filter(
     (p): p is string => !!p && !p.startsWith(`${input.folder}/`),
   );
   if (stale.length) await db.storage.from(BUCKET).remove(stale);
 
-  return { ok: true, slotStart: input.slotStart, topicId: input.topicId };
+  return { ok: true, token: result.token, existing: false };
 }

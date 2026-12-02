@@ -2,31 +2,29 @@ import Link from "next/link";
 import StaffNav from "@/components/StaffNav";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
-import { fmtDate, fmtDateTime, fmtTime, isoToLocalInput } from "@/lib/time";
+import { fmtTime, isoToLocalInput } from "@/lib/time";
+import { queueLabel, STATUS_LABEL, type QueueStatus } from "@/lib/queue";
 import {
   addAdmin,
-  addBlock,
-  addSession,
-  deleteBlock,
   deleteInstructor,
-  deleteSession,
   deleteTopic,
-  moveBooking,
   removeAdmin,
   removeApplicant,
+  requeue,
   saveInstructor,
   saveTopic,
   setPassword,
+  setQueueOpen,
   updateSettings,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 const TABS = [
-  ["event", "Event & schedule"],
+  ["queue", "Queue"],
+  ["event", "Settings & QR"],
   ["topics", "Topics"],
   ["instructors", "Instructors"],
-  ["bookings", "Bookings"],
   ["admins", "Admins"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -38,27 +36,23 @@ export default async function AdminPage({
 }) {
   const viewer = await requireAdmin();
   const params = await searchParams;
-  const tab: Tab = (TABS.find(([k]) => k === params.tab)?.[0] ?? "event") as Tab;
+  const tab: Tab = (TABS.find(([k]) => k === params.tab)?.[0] ?? "queue") as Tab;
   const db = adminDb();
 
-  const [settings, sessions, blocks, topics, instructors, applicants, admins, slots] = await Promise.all([
-    db.from("settings").select("*").eq("id", 1).single(),
-    db.from("event_sessions").select("*").order("starts_at"),
-    db.from("blocked_slots").select("*").order("slot_start"),
+  const [settings, topics, instructors, applicants, admins] = await Promise.all([
+    db.from("settings").select("event_name, registration_deadline, slot_minutes, queue_open").eq("id", 1).single(),
     db.from("topics").select("*").order("sort").order("name_en"),
     db.from("instructors").select("*").order("name"),
     db
       .from("applicants")
-      .select("id, full_name, email, topic_id, instructor_id, slot_start, created_at")
-      .order("slot_start", { nullsFirst: true }),
+      .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, joined_at, created_at")
+      .order("joined_at", { ascending: false, nullsFirst: false }),
     db.from("admins").select("*").order("email"),
-    db.rpc("all_slots"),
   ]);
 
   const topicList = topics.data ?? [];
   const instructorList = instructors.data ?? [];
   const applicantList = applicants.data ?? [];
-  const slotList = ((slots.data ?? []) as { slot_start: string }[]).map((s) => s.slot_start);
   const topicName = new Map(topicList.map((t) => [t.id, t.name_en]));
   const instructorName = new Map(instructorList.map((i) => [i.id, i.name]));
   const s = settings.data;
@@ -96,26 +90,30 @@ export default async function AdminPage({
         {tab === "event" && (
           <>
             <section className="card">
-              <h2 className="section-title">Event settings</h2>
+              <h2 className="section-title">Settings</h2>
               <form action={updateSettings} className="mt-4 grid gap-4 sm:grid-cols-3">
                 <label className="block">
                   <span className="label">Event name</span>
                   <input name="event_name" defaultValue={s?.event_name} className="input mt-1" />
                 </label>
                 <label className="block">
-                  <span className="label">Registration closes</span>
+                  <span className="label">Close the queue automatically at</span>
                   <input
                     name="registration_deadline"
                     type="datetime-local"
                     defaultValue={isoToLocalInput(s?.registration_deadline ?? null)}
                     className="input mt-1"
                   />
-                  <span className="mt-1 block text-xs text-muted">Leave empty to keep it open.</span>
+                  <span className="mt-1 block text-xs text-muted">Optional. Leave empty to close it by hand.</span>
                 </label>
                 <label className="block">
-                  <span className="label">Session length (minutes)</span>
+                  <span className="label">Average session (minutes)</span>
                   <input name="slot_minutes" type="number" min={5} max={120} defaultValue={s?.slot_minutes} className="input mt-1" />
-                  <span className="mt-1 block text-xs text-muted">Changing this after people book can misalign their times.</span>
+                  <span className="mt-1 block text-xs text-muted">Used to show people their estimated wait.</span>
+                </label>
+                <label className="flex items-center gap-2 text-sm sm:col-span-3">
+                  <input name="queue_open" type="checkbox" defaultChecked={s?.queue_open ?? true} className="h-4 w-4" />
+                  Queue open (people can take a number)
                 </label>
                 <div className="sm:col-span-3">
                   <button className="btn-primary">Save settings</button>
@@ -124,130 +122,25 @@ export default async function AdminPage({
             </section>
 
             <section className="card">
-              <h2 className="section-title">Event dates and hours</h2>
-              <p className="mt-1 text-sm text-muted">
-                Each block is split into {s?.slot_minutes}-minute sessions. Add separate blocks around breaks, for example
-                09:00–12:00 and 13:00–16:00.
-              </p>
-              <table className="table mt-4">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Hours</th>
-                    <th>Sessions</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {(sessions.data ?? []).map((es) => (
-                    <tr key={es.id}>
-                      <td>{fmtDate(es.starts_at)}</td>
-                      <td className="tabular-nums">
-                        {fmtTime(es.starts_at)}–{fmtTime(es.ends_at)}
-                      </td>
-                      <td>{Math.floor((Date.parse(es.ends_at) - Date.parse(es.starts_at)) / 60000 / (s?.slot_minutes ?? 15))}</td>
-                      <td className="text-right">
-                        <form action={deleteSession}>
-                          <input type="hidden" name="id" value={es.id} />
-                          <button className="btn-danger">Remove</button>
-                        </form>
-                      </td>
-                    </tr>
-                  ))}
-                  {(sessions.data ?? []).length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="text-muted">
-                        No dates yet. Applicants can&apos;t book until you add one.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-              <form action={addSession} className="mt-4 flex flex-wrap items-end gap-3">
-                <label className="block">
-                  <span className="label">Date</span>
-                  <input name="date" type="date" required className="input mt-1" />
-                </label>
-                <label className="block">
-                  <span className="label">From</span>
-                  <input name="start" type="time" required step={300} className="input mt-1" />
-                </label>
-                <label className="block">
-                  <span className="label">To</span>
-                  <input name="end" type="time" required step={300} className="input mt-1" />
-                </label>
-                <button className="btn-primary">Add hours</button>
-              </form>
-            </section>
-
-            <section className="card">
-              <h2 className="section-title">Blocked times</h2>
-              <p className="mt-1 text-sm text-muted">Stop new bookings at a time, for everyone, one topic or one instructor.</p>
-              <table className="table mt-4">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Applies to</th>
-                    <th>Note</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {(blocks.data ?? []).map((b) => (
-                    <tr key={b.id}>
-                      <td className="whitespace-nowrap">{fmtDateTime(b.slot_start)}</td>
-                      <td>
-                        {b.instructor_id
-                          ? instructorName.get(b.instructor_id)
-                          : b.topic_id
-                            ? `All ${topicName.get(b.topic_id)} instructors`
-                            : "Everyone"}
-                      </td>
-                      <td>{b.note}</td>
-                      <td className="text-right">
-                        <form action={deleteBlock}>
-                          <input type="hidden" name="id" value={b.id} />
-                          <button className="btn-danger">Unblock</button>
-                        </form>
-                      </td>
-                    </tr>
-                  ))}
-                  {(blocks.data ?? []).length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="text-muted">
-                        Nothing blocked.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-              <form action={addBlock} className="mt-4 flex flex-wrap items-end gap-3">
-                <label className="block">
-                  <span className="label">Time</span>
-                  <SlotSelect slots={slotList} name="slot" />
-                </label>
-                <label className="block">
-                  <span className="label">Applies to</span>
-                  <select name="target" className="input mt-1">
-                    <option value="">Everyone</option>
-                    {topicList.map((t) => (
-                      <option key={t.id} value={`topic:${t.id}`}>
-                        All {t.name_en} instructors
-                      </option>
-                    ))}
-                    {instructorList.map((i) => (
-                      <option key={i.id} value={`instructor:${i.id}`}>
-                        {i.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="label">Note</span>
-                  <input name="note" placeholder="e.g. lunch" className="input mt-1" />
-                </label>
-                <button className="btn-primary">Block</button>
-              </form>
+              <h2 className="section-title">QR code and screens</h2>
+              <ul className="mt-3 space-y-3 text-sm">
+                <li>
+                  <Link href="/admin/poster" target="_blank" className="font-medium text-accent hover:underline">
+                    Printable QR poster ↗
+                  </Link>
+                  <span className="text-muted"> · print it (A4) and put it at the entrance. Scanning it opens the sign-up page.</span>
+                </li>
+                <li>
+                  <Link href="/board" target="_blank" className="font-medium text-accent hover:underline">
+                    &quot;Now serving&quot; screen ↗
+                  </Link>
+                  <span className="text-muted">
+                    {" "}
+                    · open on a TV or laptop near the waiting area. It shows the numbers being called, so people without
+                    notifications can still follow along.
+                  </span>
+                </li>
+              </ul>
             </section>
           </>
         )}
@@ -256,13 +149,12 @@ export default async function AdminPage({
           <section className="card">
             <h2 className="section-title">Topics</h2>
             <p className="mt-1 text-sm text-muted">
-              The number of active instructors in a topic is how many people can book the same time. Add or remove instructors
-              on the Instructors tab to change it.
+              Each topic has its own queue. Any active instructor of that topic can call the next person.
             </p>
             <div className="mt-4 space-y-3">
               {topicList.map((t) => {
                 const count = instructorList.filter((i) => i.topic_id === t.id && i.active).length;
-                const booked = applicantList.filter((a) => a.topic_id === t.id).length;
+                const joined = applicantList.filter((a) => a.topic_id === t.id).length;
                 return (
                   <div key={t.id} className="rounded-xl border border-line p-4">
                     <form action={saveTopic} className="flex flex-wrap items-end gap-3">
@@ -272,8 +164,7 @@ export default async function AdminPage({
                     </form>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
                       <span>
-                        {count} active {count === 1 ? "instructor" : "instructors"} = {count} {count === 1 ? "seat" : "seats"} per time ·{" "}
-                        {booked} booked
+                        {count} active {count === 1 ? "instructor" : "instructors"} · {joined} joined the queue
                       </span>
                       <form action={deleteTopic}>
                         <input type="hidden" name="id" value={t.id} />
@@ -297,11 +188,14 @@ export default async function AdminPage({
             <h2 className="section-title">Instructors</h2>
             <p className="mt-1 text-sm text-muted">
               Instructors sign in at <span className="font-medium text-ink">/login</span> with the email listed here and a
-              password you set below. Send each instructor their password privately.
+              password you set below. Send each instructor their password privately. The desk or table name is what
+              applicants see when they are called (&quot;Please go to Table 2&quot;); if empty, they see the instructor&apos;s name.
             </p>
             <div className="mt-4 space-y-3">
               {instructorList.map((i) => {
-                const booked = applicantList.filter((a) => a.instructor_id === i.id).length;
+                const seen = applicantList.filter(
+                  (a) => a.instructor_id === i.id && (a.queue_status === "done" || a.queue_status === "no_show"),
+                ).length;
                 return (
                   <div key={i.id} className="rounded-xl border border-line p-4">
                     <form action={saveInstructor} className="flex flex-wrap items-end gap-3">
@@ -310,7 +204,7 @@ export default async function AdminPage({
                       <button className="btn-secondary">Save</button>
                     </form>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
-                      <span>{booked} booked</span>
+                      <span>{seen} seen</span>
                       <div className="flex flex-wrap items-center gap-2">
                         <PasswordForm email={i.email} tab="instructors" />
                         <form action={deleteInstructor}>
@@ -332,27 +226,44 @@ export default async function AdminPage({
           </section>
         )}
 
-        {tab === "bookings" && (
+        {tab === "queue" && (
           <section className="card">
-            <h2 className="section-title">Bookings</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="section-title">Queue</h2>
+              <form action={setQueueOpen} className="flex items-center gap-3 text-sm">
+                <span className={s?.queue_open ? "font-medium text-green-700" : "font-medium text-red-700"}>
+                  {s?.queue_open ? "● Open" : "● Closed"}
+                </span>
+                <input type="hidden" name="open" value={s?.queue_open ? "0" : "1"} />
+                <button className="btn-small">{s?.queue_open ? "Close the queue" : "Open the queue"}</button>
+              </form>
+            </div>
             <p className="mt-1 text-sm text-muted">
-              {applicantList.length} applicants ·{" "}
-              {topicList.map((t) => `${t.name_en}: ${applicantList.filter((a) => a.topic_id === t.id).length}`).join(" · ")}
+              {topicList
+                .map((t) => {
+                  const rows = applicantList.filter((a) => a.topic_id === t.id);
+                  const waiting = rows.filter((a) => a.queue_status === "waiting").length;
+                  const called = rows.filter((a) => a.queue_status === "called").length;
+                  return `${t.name_en}: ${waiting} waiting, ${called} with an instructor`;
+                })
+                .join(" · ")}
             </p>
             <div className="mt-4 overflow-x-auto">
               <table className="table">
                 <thead>
                   <tr>
+                    <th>Number</th>
                     <th>Applicant</th>
                     <th>Topic</th>
-                    <th>Current booking</th>
-                    <th>Move to</th>
+                    <th>Status</th>
+                    <th>Joined</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {applicantList.map((a) => (
                     <tr key={a.id}>
+                      <td className="font-semibold tabular-nums">{queueLabel(topicName.get(a.topic_id), a.queue_number)}</td>
                       <td>
                         <Link href={`/instructor/applicants/${a.id}`} className="font-medium text-accent hover:underline">
                           {a.full_name}
@@ -360,47 +271,31 @@ export default async function AdminPage({
                         <div className="text-xs text-muted">{a.email}</div>
                       </td>
                       <td>{topicName.get(a.topic_id)}</td>
-                      <td className="whitespace-nowrap">
-                        {a.slot_start ? fmtDateTime(a.slot_start) : "—"}
-                        <div className={`text-xs ${a.instructor_id ? "text-muted" : "font-medium text-red-700"}`}>
-                          {a.instructor_id ? instructorName.get(a.instructor_id) : "Unassigned"}
-                        </div>
-                      </td>
                       <td>
-                        <form action={moveBooking} className="flex flex-wrap items-center gap-2">
-                          <input type="hidden" name="applicant_id" value={a.id} />
-                          <select name="instructor_id" defaultValue={a.instructor_id ?? ""} className="input w-auto py-1 text-sm" required>
-                            <option value="" disabled>
-                              Instructor…
-                            </option>
-                            {topicList.map((t) => (
-                              <optgroup key={t.id} label={t.name_en}>
-                                {instructorList
-                                  .filter((i) => i.topic_id === t.id)
-                                  .map((i) => (
-                                    <option key={i.id} value={i.id}>
-                                      {i.name}
-                                    </option>
-                                  ))}
-                              </optgroup>
-                            ))}
-                          </select>
-                          <SlotSelect slots={slotList} name="slot" defaultValue={a.slot_start ?? undefined} small />
-                          <button className="btn-small">Move</button>
-                        </form>
+                        {a.queue_status ? STATUS_LABEL[a.queue_status as QueueStatus] : "—"}
+                        {a.instructor_id && <div className="text-xs text-muted">{instructorName.get(a.instructor_id)}</div>}
                       </td>
-                      <td className="text-right">
-                        <form action={removeApplicant}>
-                          <input type="hidden" name="applicant_id" value={a.id} />
-                          <button className="btn-danger">Remove</button>
-                        </form>
+                      <td className="whitespace-nowrap">{fmtTime(a.joined_at ?? a.created_at)}</td>
+                      <td>
+                        <div className="flex justify-end gap-2">
+                          {a.queue_status && a.queue_status !== "waiting" && (
+                            <form action={requeue}>
+                              <input type="hidden" name="applicant_id" value={a.id} />
+                              <button className="btn-small">Back in line</button>
+                            </form>
+                          )}
+                          <form action={removeApplicant}>
+                            <input type="hidden" name="applicant_id" value={a.id} />
+                            <button className="btn-danger">Remove</button>
+                          </form>
+                        </div>
                       </td>
                     </tr>
                   ))}
                   {applicantList.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="py-6 text-center text-muted">
-                        No registrations yet.
+                      <td colSpan={6} className="py-6 text-center text-muted">
+                        No one has joined yet.
                       </td>
                     </tr>
                   )}
@@ -469,36 +364,6 @@ function PasswordForm({ email, tab }: { email: string; tab: "instructors" | "adm
   );
 }
 
-function SlotSelect({
-  slots,
-  name,
-  defaultValue,
-  small,
-}: {
-  slots: string[];
-  name: string;
-  defaultValue?: string;
-  small?: boolean;
-}) {
-  // Normalise so a stored value matches the option list.
-  const normalized = defaultValue ? new Date(defaultValue).toISOString() : "";
-  return (
-    <select name={name} defaultValue={normalized} required className={`input w-auto ${small ? "py-1 text-sm" : "mt-1 block"}`}>
-      <option value="" disabled>
-        {slots.length ? "Time…" : "Add event hours first"}
-      </option>
-      {slots.map((iso) => {
-        const v = new Date(iso).toISOString();
-        return (
-          <option key={v} value={v}>
-            {fmtDateTime(iso)}
-          </option>
-        );
-      })}
-    </select>
-  );
-}
-
 function TopicFields({ t }: { t?: { name_en: string; name_id: string; sort: number; active: boolean } }) {
   return (
     <>
@@ -525,7 +390,7 @@ function InstructorFields({
   i,
   topics,
 }: {
-  i?: { name: string; email: string; topic_id: string; active: boolean };
+  i?: { name: string; email: string; topic_id: string; desk: string | null; active: boolean };
   topics: { id: string; name_en: string }[];
 }) {
   return (
@@ -550,6 +415,10 @@ function InstructorFields({
             </option>
           ))}
         </select>
+      </label>
+      <label className="block">
+        <span className="label">Desk / table</span>
+        <input name="desk" defaultValue={i?.desk ?? ""} placeholder="e.g. Table 2" className="input mt-1 w-32" />
       </label>
       <label className="flex items-center gap-2 pb-2 text-sm">
         <input name="active" type="checkbox" defaultChecked={i?.active ?? true} className="h-4 w-4" /> Active

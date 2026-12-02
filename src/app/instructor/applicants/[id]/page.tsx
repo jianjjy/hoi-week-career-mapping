@@ -5,6 +5,7 @@ import { requireStaff } from "@/lib/auth";
 import { adminDb, BUCKET } from "@/lib/supabase/admin";
 import { educationLabel, lookingForLabel } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
+import { queueLabel, STATUS_LABEL, type QueueStatus } from "@/lib/queue";
 
 export const dynamic = "force-dynamic";
 
@@ -35,9 +36,10 @@ export default async function ApplicantPage({ params }: { params: Promise<{ id: 
     ["Year / semester", a.study_year],
     ["LinkedIn", a.linkedin_url ? <ExternalLink key="l" href={a.linkedin_url} /> : "—"],
     ["Topic", topic.data?.name_en ?? "—"],
-    ["Time", a.slot_start ? `${fmtDateTime(a.slot_start)} WIB` : "—"],
-    ["Instructor", instructor?.data?.name ?? "Unassigned"],
-    ["Registered", fmtDateTime(a.created_at)],
+    ["Queue number", queueLabel(topic.data?.name_en, a.queue_number)],
+    ["Status", a.queue_status ? STATUS_LABEL[a.queue_status as QueueStatus] : "—"],
+    ["Instructor", instructor?.data?.name ?? "—"],
+    ["Joined", `${fmtDateTime(a.joined_at ?? a.created_at)} WIB`],
   ];
 
   return (
