@@ -8,16 +8,16 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   return {
-    title: "Your queue number · HoI Week",
+    title: "Nomor antreanmu · HOI Week 2026",
     // Lets iPhone users add this ticket to the home screen, which iOS needs for notifications.
     manifest: TOKEN_RE.test(token) ? `/ticket/${token}/manifest.webmanifest` : undefined,
-    appleWebApp: { capable: true, title: "HoI Queue", statusBarStyle: "default" },
+    appleWebApp: { capable: true, title: "HOI Antrean", statusBarStyle: "default" },
     icons: { apple: "/apple-touch-icon.png" },
     robots: { index: false },
   };
 }
 
-export const viewport: Viewport = { themeColor: "#d9480f" };
+export const viewport: Viewport = { themeColor: "#1800ad" };
 
 export default async function TicketPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

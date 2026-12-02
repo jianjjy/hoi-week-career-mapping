@@ -31,21 +31,10 @@ export default function TicketView({
   initial: TicketInfo | null;
   vapidPublicKey: string;
 }) {
-  const [lang, setLang] = useState<Lang>("en");
+  // The applicant side is Indonesian only.
+  const lang: Lang = "id";
   const t = dict[lang];
   const tt = t.ticket;
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("lang");
-      if (saved === "en" || saved === "id") setLang(saved);
-    } catch {}
-  }, []);
-  const changeLang = (l: Lang) => {
-    setLang(l);
-    try {
-      localStorage.setItem("lang", l);
-    } catch {}
-  };
 
   const [ticket, setTicket] = useState<TicketInfo | null>(initial);
   const prevStatus = useRef(initial?.status);
@@ -124,13 +113,13 @@ export default function TicketView({
   // Flash the tab title while called.
   useEffect(() => {
     if (ticket?.status !== "called") {
-      document.title = ticket ? `${ticket.label} · HoI Week` : "HoI Week";
+      document.title = ticket ? `${ticket.label} · HOI Week` : "HOI Week";
       return;
     }
     let on = false;
     const id = setInterval(() => {
       on = !on;
-      document.title = on ? `🔔 ${tt.calledTitle}` : `${ticket.label} · HoI Week`;
+      document.title = on ? `🔔 ${tt.calledTitle}` : `${ticket.label} · HOI Week`;
     }, 1000);
     return () => clearInterval(id);
   }, [ticket?.status, ticket?.label, ticket, tt.calledTitle]);
@@ -193,26 +182,9 @@ export default function TicketView({
     }
   };
 
-  const langToggle = (
-    <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-sm" role="group" aria-label="Language">
-      {(["en", "id"] as const).map((l) => (
-        <button
-          key={l}
-          type="button"
-          onClick={() => changeLang(l)}
-          aria-pressed={lang === l}
-          className={`rounded-full px-3 py-1 font-medium transition ${lang === l ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}
-        >
-          {l.toUpperCase()}
-        </button>
-      ))}
-    </div>
-  );
-
   if (!ticket) {
     return (
       <main className="mx-auto w-full max-w-md px-4 py-10">
-        <div className="mb-6 flex justify-end">{langToggle}</div>
         <div className="card text-center">
           <h1 className="text-xl font-semibold">{tt.notFoundTitle}</h1>
           <p className="mt-2 text-muted">{tt.notFoundBody}</p>
@@ -229,31 +201,31 @@ export default function TicketView({
   const live = ticket.status === "waiting" || called;
 
   return (
+    <div className="batik-ground">
     <main className="mx-auto w-full max-w-md px-4 py-6 sm:py-10">
       <div className="mb-4 flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-xs text-muted">
           {live && <span className="h-2 w-2 animate-pulse rounded-full bg-green-600" aria-hidden />}
           {live ? tt.live : ""}
         </span>
-        {langToggle}
       </div>
 
       <section
-        className={`rounded-3xl border p-6 text-center transition ${
-          called ? "animate-[pulse_1.5s_ease-in-out_infinite] border-accent bg-accent text-white" : "border-line bg-surface"
+        className={`rounded-[24px] p-6 text-center transition ${
+          called ? "panel ring-4 ring-white" : "bg-surface"
         }`}
         aria-live="polite"
       >
-        <p className={`text-sm font-medium uppercase tracking-wide ${called ? "text-white/80" : "text-muted"}`}>
+        <p className={`font-label text-sm font-bold uppercase tracking-widest ${called ? "text-white/85" : "text-muted"}`}>
           {tt.yourNumber}
         </p>
-        <p className="mt-1 text-7xl font-bold tabular-nums tracking-tight sm:text-8xl">{ticket.label}</p>
+        <p className="headline mt-2 text-[7.5rem] tabular-nums sm:text-[9rem]">{ticket.label}</p>
         <p className={`mt-2 text-sm ${called ? "text-white/90" : "text-muted"}`}>
           {tt.topic}: <span className="font-medium">{topic}</span>
           {ticket.firstName && <> · {ticket.firstName}</>}
         </p>
 
-        <div className={`mt-6 rounded-2xl p-4 ${called ? "bg-white/15" : "bg-canvas"}`}>
+        <div className={`mt-6 rounded-[10px] p-4 ${called ? "bg-white/15" : "bg-canvas"}`}>
           {ticket.status === "waiting" && (
             <>
               <p className="text-lg font-semibold">{ticket.ahead === 0 ? tt.next : tt.waitingTitle}</p>
@@ -263,7 +235,7 @@ export default function TicketView({
           )}
           {called && (
             <>
-              <p className="text-2xl font-bold">🔔 {tt.calledTitle}</p>
+              <p className="headline text-5xl">{tt.calledTitle}</p>
               {ticket.goTo ? (
                 <p className="mt-2 text-lg">
                   {tt.goTo} <span className="font-bold">{ticket.goTo}</span>
@@ -290,16 +262,16 @@ export default function TicketView({
 
       {ticket.status === "waiting" && (
         <section className="card mt-4 space-y-3 text-sm">
-          <h2 className="font-semibold">{tt.notifyTitle}</h2>
+          <h2 className="section-title text-base">{tt.notifyTitle}</h2>
           {(notify === "off" || notify === "working") && (
             <button type="button" onClick={turnOn} disabled={notify === "working"} className="btn-primary w-full">
               🔔 {notify === "working" ? tt.notifyWorking : tt.notifyOn}
             </button>
           )}
-          {notify === "on" && <p className="rounded-lg bg-green-50 px-3 py-2 text-green-800">✓ {tt.notifyIsOn}</p>}
+          {notify === "on" && <p className="rounded-[10px] bg-green-50 px-3 py-2 text-green-800">✓ {tt.notifyIsOn}</p>}
           {notify === "blocked" && <p className="text-muted">{tt.notifyBlocked}</p>}
           {notify === "unsupported" && <p className="text-muted">{tt.notifyUnsupported}</p>}
-          {notify === "ios-install" && <p className="rounded-lg bg-accent-soft px-3 py-2">{tt.iosHint}</p>}
+          {notify === "ios-install" && <p className="rounded-[10px] bg-accent-soft px-3 py-2">{tt.iosHint}</p>}
           <p className="text-muted">{tt.keepOpen}</p>
           <button
             type="button"
@@ -322,5 +294,6 @@ export default function TicketView({
         </div>
       )}
     </main>
+    </div>
   );
 }

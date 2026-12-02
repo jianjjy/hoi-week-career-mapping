@@ -1,14 +1,16 @@
 @import "tailwindcss";
 
-/* Brand tokens: swap these when the HoI Week logo and colours arrive. */
+/* HoI Week 2026 tokens, from the HoI Week 2026 design system. */
 :root {
-  --canvas: #f6f5f2;
-  --surface: #ffffff;
-  --ink: #1c1b19;
-  --muted: #6b6862;
-  --line: #e3e0d9;
-  --accent: #d9480f;
-  --accent-soft: #fff1e8;
+  --canvas: #cddbf4; /* periwinkle-100: page ground */
+  --surface: #ffffff; /* cards on periwinkle */
+  --ink: #1800ad; /* royal-700: all text */
+  --muted: #4a4f8f; /* secondary text, 5.3:1 on periwinkle, 7.5:1 on white */
+  --line: #a2b8dd; /* batik-300: input borders */
+  --accent: #1800ad; /* royal-700 */
+  --accent-soft: #e8eefb;
+  --panel-top: #4e5ffd; /* royal-400 */
+  --panel-bottom: #1e0bb6; /* royal-800 */
 }
 
 @theme inline {
@@ -19,7 +21,9 @@
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-sans), system-ui, sans-serif;
+  --font-display: var(--font-display), "Arial Narrow", sans-serif;
+  --font-label: var(--font-label), var(--font-sans), sans-serif;
 }
 
 body {
@@ -27,27 +31,41 @@ body {
   color: var(--ink);
 }
 
+/* Applicant pages: batik clouds framing the bottom of the screen. */
+.batik-ground {
+  --batik-h: min(59vw, 440px);
+  background: url("/brand/batik-clouds-light.jpg") center bottom / auto var(--batik-h) no-repeat;
+  padding-bottom: calc(var(--batik-h) * 0.8);
+}
+
 @layer components {
   .card {
-    @apply rounded-2xl border border-line bg-surface p-5 sm:p-6;
+    @apply rounded-[24px] bg-surface p-5 sm:p-6;
+  }
+  .panel {
+    @apply rounded-[24px] p-5 text-white sm:p-6;
+    background: linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
+  }
+  .headline {
+    @apply font-display uppercase leading-[0.9] tracking-normal;
   }
   .section-title {
-    @apply text-lg font-semibold;
+    @apply font-label text-lg font-bold uppercase tracking-wide;
   }
   .label {
     @apply text-sm font-medium;
   }
   .input {
-    @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20;
+    @apply w-full rounded-[10px] border border-line bg-surface px-3 py-2 text-base outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20;
   }
   .file-input {
-    @apply block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-4 file:py-2 file:font-medium file:text-accent hover:file:bg-accent/15;
+    @apply block w-full text-sm text-muted file:mr-3 file:rounded-[10px] file:border-0 file:bg-accent-soft file:px-4 file:py-2 file:font-medium file:text-accent hover:file:bg-accent/15;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center rounded-lg bg-accent px-5 py-2.5 font-medium text-white transition hover:brightness-95 disabled:opacity-60;
+    @apply inline-flex items-center justify-center rounded-[10px] bg-accent px-5 py-2.5 font-bold uppercase tracking-wide text-white transition hover:brightness-125 disabled:opacity-60;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center rounded-lg border border-line bg-surface px-4 py-2 font-medium transition hover:border-muted disabled:opacity-60;
+    @apply inline-flex items-center justify-center rounded-[10px] border border-accent bg-surface px-4 py-2 font-bold transition hover:bg-accent-soft disabled:opacity-60;
   }
   .btn-small {
     @apply inline-flex items-center justify-center rounded-md border border-line bg-surface px-2.5 py-1 text-sm font-medium transition hover:border-muted;

@@ -4,7 +4,7 @@ import { queueLabel } from "@/lib/queue";
 import { adminDb } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Now serving · HoI Week", robots: { index: false } };
+export const metadata: Metadata = { title: "Sedang dilayani · HOI Week 2026", robots: { index: false } };
 
 // Public "now serving" screen for a TV near the waiting area. Shows numbers only, no names.
 export default async function BoardPage() {
@@ -22,11 +22,10 @@ export default async function BoardPage() {
   const all = rows.data ?? [];
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
+    <div className="batik-ground min-h-screen">
+    <main className="mx-auto w-full max-w-6xl px-4 py-6">
       <AutoRefresh seconds={5} />
-      <h1 className="text-center text-3xl font-bold sm:text-4xl">
-        Now serving <span className="font-normal text-muted">· Sedang dilayani</span>
-      </h1>
+      <h1 className="headline text-center text-7xl sm:text-9xl">Sedang dilayani</h1>
       <div className="mt-8 grid gap-6 md:grid-cols-2">
         {(topics.data ?? []).map((t) => {
           const called = all
@@ -35,20 +34,18 @@ export default async function BoardPage() {
           const waiting = all.filter((r) => r.topic_id === t.id && r.queue_status === "waiting");
           return (
             <section key={t.id} className="card">
-              <h2 className="text-2xl font-semibold">
-                {t.name_en} <span className="text-lg font-normal text-muted">· {t.name_id}</span>
-              </h2>
+              <h2 className="headline text-5xl">{t.name_id}</h2>
               <ul className="mt-4 space-y-3">
                 {called.map((r) => (
-                  <li key={r.queue_number} className="flex items-center justify-between rounded-2xl bg-accent px-5 py-4 text-white">
-                    <span className="text-5xl font-bold tabular-nums">{queueLabel(t.name_en, r.queue_number)}</span>
+                  <li key={r.queue_number} className="panel flex items-center justify-between px-5 py-4 sm:px-6 sm:py-4">
+                    <span className="headline text-7xl tabular-nums">{queueLabel(t.name_en, r.queue_number)}</span>
                     <span className="text-right text-xl font-medium">→ {place.get(r.instructor_id ?? "") ?? ""}</span>
                   </li>
                 ))}
-                {called.length === 0 && <li className="rounded-2xl bg-canvas px-5 py-4 text-xl text-muted">—</li>}
+                {called.length === 0 && <li className="rounded-[24px] bg-canvas px-5 py-4 text-xl text-muted">—</li>}
               </ul>
-              <p className="mt-5 text-sm font-medium uppercase tracking-wide text-muted">Next · Berikutnya</p>
-              <p className="mt-1 text-3xl font-semibold tabular-nums">
+              <p className="section-title mt-5 text-sm text-muted">Berikutnya</p>
+              <p className="headline mt-1 text-5xl tabular-nums">
                 {waiting.length
                   ? waiting
                       .slice(0, 5)
@@ -57,12 +54,13 @@ export default async function BoardPage() {
                   : "—"}
               </p>
               <p className="mt-2 text-muted">
-                {waiting.length} waiting · {waiting.length} menunggu
+                {waiting.length} orang menunggu
               </p>
             </section>
           );
         })}
       </div>
     </main>
+    </div>
   );
 }

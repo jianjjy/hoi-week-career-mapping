@@ -62,7 +62,7 @@ export const dict = {
       notifyBlocked: "Notifications are blocked for this site. Keep this page open instead.",
       notifyUnsupported: "This browser can't show notifications. Keep this page open instead.",
       iosHint:
-        "On iPhone: tap the Share button, then \"Add to Home Screen\". Open \"HoI Queue\" from your home screen and tap \"Turn on notifications\" there.",
+        "On iPhone: tap the Share button, then \"Add to Home Screen\". Open \"HOI Antrean\" from your home screen and tap \"Turn on notifications\" there.",
       keepOpen: "Keep this page open with sound on: it rings and vibrates when it's your turn.",
       testSound: "Test sound",
       notFoundTitle: "Ticket not found",
@@ -147,7 +147,7 @@ export const dict = {
       notifyBlocked: "Notifikasi diblokir untuk situs ini. Biarkan halaman ini tetap terbuka.",
       notifyUnsupported: "Browser ini tidak bisa menampilkan notifikasi. Biarkan halaman ini tetap terbuka.",
       iosHint:
-        "Di iPhone: ketuk tombol Bagikan, lalu \"Tambahkan ke Layar Utama\". Buka \"HoI Queue\" dari layar utama lalu ketuk \"Aktifkan notifikasi\" di sana.",
+        "Di iPhone: ketuk tombol Bagikan, lalu \"Tambahkan ke Layar Utama\". Buka \"HOI Antrean\" dari layar utama lalu ketuk \"Aktifkan notifikasi\" di sana.",
       keepOpen: "Biarkan halaman ini terbuka dengan suara aktif: akan berbunyi dan bergetar saat giliranmu.",
       testSound: "Tes suara",
       notFoundTitle: "Tiket tidak ditemukan",
