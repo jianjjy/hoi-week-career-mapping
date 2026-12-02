@@ -1,5 +1,5 @@
 import "server-only";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { adminDb } from "./supabase/admin";
 
 type Keys = { publicKey: string; privateKey: string };
