@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import * as QRCode from "qrcode";
 import AutoRefresh from "@/components/AutoRefresh";
+import { siteOrigin } from "@/lib/origin";
 import { queueLabel } from "@/lib/queue";
 import { adminDb } from "@/lib/supabase/admin";
 
@@ -10,7 +12,9 @@ export const metadata: Metadata = { title: "Sedang dilayani · HOI Week 2026", r
 // One card per table/instructor with the number they are seeing, plus how many wait per topic. No names of applicants.
 export default async function BoardPage() {
   const db = adminDb();
-  const [topics, instructors, rows] = await Promise.all([
+  const joinUrl = `${await siteOrigin()}/`;
+  const [qr, topics, instructors, rows] = await Promise.all([
+    QRCode.toString(joinUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#1800ad", light: "#ffffff" } }),
     db.from("topics").select("id, name_en, name_id").eq("active", true).order("sort").order("name_en"),
     db.from("instructors").select("id, name, desk, topic_id").eq("active", true).order("desk").order("name"),
     db
@@ -29,7 +33,13 @@ export default async function BoardPage() {
     <div className="batik-ground min-h-screen">
       <main className="mx-auto w-full max-w-6xl px-4 py-6">
         <AutoRefresh seconds={5} />
-        <h1 className="headline text-center text-7xl sm:text-9xl">Sedang dilayani</h1>
+        <div className="flex flex-col items-center gap-6 sm:flex-row sm:justify-between">
+          <h1 className="headline text-center text-7xl sm:text-left sm:text-9xl">Sedang dilayani</h1>
+          <div className="flex items-center gap-4 rounded-[24px] bg-surface p-4">
+            <div className="w-32 shrink-0 sm:w-40" dangerouslySetInnerHTML={{ __html: qr }} />
+            <p className="section-title max-w-[9rem] text-base leading-snug">Scan untuk ambil nomor antrean</p>
+          </div>
+        </div>
 
         {topicList.map((t) => {
           const desks = (instructors.data ?? []).filter((i) => i.topic_id === t.id);
