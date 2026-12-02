@@ -23,59 +23,60 @@ export default async function BoardPage() {
       .in("queue_status", ["waiting", "called"]),
   ]);
   const topicList = topics.data ?? [];
-  const topicById = new Map(topicList.map((t) => [t.id, t]));
   const all = rows.data ?? [];
   const current = new Map(
     all.filter((r) => r.queue_status === "called" && r.instructor_id).map((r) => [r.instructor_id as string, r]),
   );
 
+  // Sized in "u" = 1% of the screen width, capped by screen height, so it fills a 16:9 TV (and scales on others).
   return (
-    <div className="batik-ground min-h-screen">
-      <main className="mx-auto w-full max-w-6xl px-4 py-6">
+    <div className="batik-ground min-h-screen" style={{ ["--u" as string]: "min(1vw, 1.7778vh)" }}>
+      <main className="mx-auto w-[calc(var(--u)*100)] px-[calc(var(--u)*3)] pb-[calc(var(--u)*2)]">
         <AutoRefresh seconds={5} />
-        <div className="flex flex-col items-center gap-6 sm:flex-row sm:justify-between">
-          <h1 className="headline text-center text-7xl sm:text-left sm:text-9xl">Sedang dilayani</h1>
-          <div className="flex items-center gap-4 rounded-[24px] bg-surface p-4">
-            <div className="w-32 shrink-0 sm:w-40" dangerouslySetInnerHTML={{ __html: qr }} />
-            <p className="section-title max-w-[9rem] text-base leading-snug">Scan untuk ambil nomor antrean</p>
+        <div className="flex items-center justify-between">
+          <h1 className="headline text-[calc(var(--u)*9)] leading-none">Sedang dilayani</h1>
+          <div className="flex items-center gap-[calc(var(--u)*1.5)] rounded-[calc(var(--u)*1.6)] bg-surface p-[calc(var(--u)*1.2)]">
+            <div className="w-[calc(var(--u)*9)] shrink-0" dangerouslySetInnerHTML={{ __html: qr }} />
+            <p className="headline max-w-[calc(var(--u)*13)] text-[calc(var(--u)*3)] leading-none">Scan untuk ambil nomor antrean</p>
           </div>
         </div>
 
-        {topicList.map((t) => {
-          const desks = (instructors.data ?? []).filter((i) => i.topic_id === t.id);
-          const waiting = all.filter((r) => r.topic_id === t.id && r.queue_status === "waiting").length;
-          return (
-            <section key={t.id} className="mt-8">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <h2 className="headline text-5xl">{t.name_id}</h2>
-                <p className="section-title text-lg">
-                  <span className="headline text-4xl tabular-nums">{waiting}</span> orang dalam antrean
-                </p>
-              </div>
-              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {desks.map((i) => {
-                  const r = current.get(i.id);
-                  const topic = topicById.get(t.id)!;
-                  return (
-                    <div
-                      key={i.id}
-                      className={`rounded-[24px] px-5 py-4 ${r ? "panel" : "bg-surface"}`}
-                    >
-                      <p className={`section-title text-sm ${r ? "text-white/85" : "text-muted"}`}>
-                        {i.desk?.trim() || "Meja"}
-                      </p>
-                      <p className={`text-lg font-medium ${r ? "text-white" : ""}`}>{i.name}</p>
-                      <p className="headline mt-1 text-8xl tabular-nums">
-                        {r ? queueLabel(topic.name_en, r.queue_number) : <span className="text-muted">—</span>}
-                      </p>
-                    </div>
-                  );
-                })}
-                {desks.length === 0 && <p className="text-muted">Belum ada instruktur.</p>}
-              </div>
-            </section>
-          );
-        })}
+        <div className="mt-[calc(var(--u)*1.5)] grid grid-cols-2 gap-[calc(var(--u)*3)]">
+          {topicList.map((t) => {
+            const desks = (instructors.data ?? []).filter((i) => i.topic_id === t.id);
+            const waiting = all.filter((r) => r.topic_id === t.id && r.queue_status === "waiting").length;
+            return (
+              <section key={t.id}>
+                <div className="flex items-end justify-between">
+                  <h2 className="headline text-[calc(var(--u)*5.5)] leading-none">{t.name_id}</h2>
+                  <p className="section-title text-[calc(var(--u)*1.5)]">
+                    <span className="headline text-[calc(var(--u)*4)] tabular-nums">{waiting}</span> orang dalam antrean
+                  </p>
+                </div>
+                <div className="mt-[calc(var(--u)*1)] space-y-[calc(var(--u)*1)]">
+                  {desks.map((i) => {
+                    const r = current.get(i.id);
+                    return (
+                      <div
+                        key={i.id}
+                        className={`flex items-center justify-between rounded-[calc(var(--u)*1.6)] px-[calc(var(--u)*2.2)] py-[calc(var(--u)*0.8)] ${r ? "panel" : "bg-surface"}`}
+                      >
+                        <div className={r ? "text-white" : "text-muted"}>
+                          <p className="section-title text-[calc(var(--u)*2.2)] leading-tight">{i.desk?.trim() || "Meja"}</p>
+                          <p className="text-[calc(var(--u)*1.7)] font-medium">{i.name}</p>
+                        </div>
+                        <p className="headline text-[calc(var(--u)*8)] leading-none tabular-nums">
+                          {r ? queueLabel(t.name_en, r.queue_number) : <span className="text-muted">—</span>}
+                        </p>
+                      </div>
+                    );
+                  })}
+                  {desks.length === 0 && <p className="text-muted">Belum ada instruktur.</p>}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </main>
     </div>
   );
