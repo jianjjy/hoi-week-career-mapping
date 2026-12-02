@@ -22,6 +22,7 @@ export const viewport: Viewport = { themeColor: "#d9480f" };
 export default async function TicketPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const ticket = await getTicket(token);
-  const publicKey = ticket ? (await vapidKeys()).publicKey : "";
+  // If push setup fails, the ticket still works: the page just rings while open.
+  const publicKey = ticket ? await vapidKeys().then((k) => k.publicKey).catch(() => "") : "";
   return <TicketView token={token} initial={ticket} vapidPublicKey={publicKey} />;
 }

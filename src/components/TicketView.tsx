@@ -151,7 +151,7 @@ export default function TicketView({
   );
 
   useEffect(() => {
-    const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const supported = !!vapidPublicKey && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     if (!supported) {
       setNotify(isIos() && !isStandalone() ? "ios-install" : "unsupported");
       return;
@@ -171,7 +171,7 @@ export default function TicketView({
         setNotify("unsupported");
       }
     })();
-  }, [saveSubscription]);
+  }, [saveSubscription, vapidPublicKey]);
 
   const turnOn = async () => {
     unlockAudio();
