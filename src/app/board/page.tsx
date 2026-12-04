@@ -96,10 +96,12 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
                 <div className="mt-[calc(var(--u)*1)] space-y-[calc(var(--u)*1)]">
                   {desks.map((i) => {
                     const r = current.get(i.id);
+                    // In a scheduled slot and nobody called: only people with a booking are seen, so dim the card.
+                    const bookedOnly = !r && modeNow.get(i.id) === "scheduled";
                     return (
                       <div
                         key={i.id}
-                        className={`flex items-center justify-between rounded-[calc(var(--u)*1.6)] px-[calc(var(--u)*1.8)] py-[calc(var(--u)*0.8)] ${r ? "panel" : "bg-surface"}`}
+                        className={`flex items-center justify-between rounded-[calc(var(--u)*1.6)] px-[calc(var(--u)*1.8)] py-[calc(var(--u)*0.8)] ${r ? "panel" : "bg-surface"} ${bookedOnly ? "opacity-50" : ""}`}
                       >
                         <div className={r ? "text-white" : "text-muted"}>
                           <p className="section-title text-[calc(var(--u)*2)] leading-tight">{i.desk?.trim() || "Meja"}</p>
@@ -111,6 +113,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
                               }`}
                             >
                               {KIND_LABEL[modeNow.get(i.id) ?? "walk_in"]}
+                              {bookedOnly && " · hanya yang sudah booking"}
                             </p>
                           )}
                         </div>
