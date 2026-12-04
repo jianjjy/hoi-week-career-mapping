@@ -15,15 +15,15 @@ export default function StaffNav({ viewer, active }: { viewer: Viewer; active: "
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <nav className="flex flex-wrap gap-1">
-        {viewer.instructor && tab("schedule", "/instructor", "My queue")}
-        {tab("all", "/instructor?view=all", "All applicants")}
+        {viewer.instructor && tab("schedule", "/instructor", "Antreanku")}
+        {tab("all", "/instructor?view=all", "Semua pelamar")}
         {viewer.isAdmin && tab("admin", "/admin", "Admin")}
       </nav>
       <div className="flex items-center gap-3 text-sm text-muted">
         <span className="hidden sm:inline">{viewer.instructor?.name ?? viewer.email}</span>
         <form action="/auth/signout" method="post">
           <button className="btn-small" type="submit">
-            Sign out
+            Keluar
           </button>
         </form>
       </div>

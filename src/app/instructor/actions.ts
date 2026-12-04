@@ -67,6 +67,25 @@ export async function callNext(fd: FormData) {
   revalidatePath("/instructor");
 }
 
+/** Finishes the current person and calls someone who booked one of this instructor's scheduled slots. */
+export async function callBooked(fd: FormData) {
+  const instructor = await me();
+  const applicantId = String(fd.get("applicant_id") ?? "");
+  const { data, error } = await adminDb().rpc("call_booked", {
+    p_instructor: instructor.id,
+    p_applicant: applicantId,
+    p_finish: "done",
+  });
+  if (error) {
+    // Someone else already called them, or they were removed: just show the fresh state.
+    if (!error.message.includes("NOT_YOUR_BOOKING")) throw error;
+  } else {
+    const result = data as { called: string | null };
+    if (result.called) await notifyCalled(result.called);
+  }
+  revalidatePath("/instructor");
+}
+
 /** Finishes the current person without calling anyone (e.g. taking a break). */
 export async function finishCurrent(fd: FormData) {
   const instructor = await me();

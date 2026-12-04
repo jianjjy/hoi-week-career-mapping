@@ -1,14 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createUploadTargets, submitRegistration } from "@/app/actions/register";
+import { createUploadTargets, fetchOpenSlots, submitRegistration } from "@/app/actions/register";
 import { dict, type ErrorCode, type Lang } from "@/lib/i18n";
 import { CV_MAX, PORTFOLIO_MAX } from "@/lib/limits";
 import { browserStorage } from "@/lib/supabase/browser";
 import { BUCKET_NAME } from "@/lib/bucket";
 import { EDUCATION, LOOKING_FOR } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
+import type { OpenSlot } from "@/lib/open-slots";
+import { dayLabel, type EventDays } from "@/lib/slots";
 
 export type PublicTopic = { id: string; name_en: string; name_id: string };
 
@@ -16,6 +19,11 @@ type Props = {
   topics: PublicTopic[];
   deadline: string | null;
   closed: boolean;
+  /** Scheduled times still free, per topic (instructors stay hidden). */
+  openSlots: OpenSlot[];
+  days: EventDays;
+  /** "/" opens walk-in, "/jadwal" opens booking a time. */
+  mode: "walk_in" | "scheduled";
 };
 
 const empty = {
@@ -36,7 +44,7 @@ const empty = {
 
 const fileKey = (f: File | null) => (f ? `${f.name}:${f.size}:${f.lastModified}` : "");
 
-export default function RegistrationForm({ topics, deadline, closed }: Props) {
+export default function RegistrationForm({ topics, deadline, closed, openSlots, days, mode }: Props) {
   // The applicant side is Indonesian only.
   const lang: Lang = "id";
   const t = dict[lang];
@@ -47,6 +55,11 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
 
   const router = useRouter();
   const [topicId, setTopicId] = useState("");
+  const visit = mode;
+  const [slotKey, setSlotKey] = useState(""); // "day|HH:MM"
+  const [slots, setSlots] = useState(openSlots);
+  const [eventDays, setEventDays] = useState(days);
+  const topicSlots = slots.filter((x) => x.topicId === topicId);
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [portfolioFile, setPortfolioFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
@@ -87,6 +100,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
     e.preventDefault();
     setError(null);
     if (!topicId) return setError("INVALID_TOPIC");
+    if (visit === "scheduled" && !slotKey) return setError("SLOT_MISSING");
     if (!cvFile) return setError("CV_MISSING");
     if (!portfolioFile && !fields.portfolioUrl.trim()) return setError("PORTFOLIO_MISSING");
     if (!consent) return setError("CONSENT");
@@ -125,6 +139,9 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
         hasPortfolioFile: !!portfolioFile,
         consent,
         language: lang,
+        visit,
+        slotDay: Number(slotKey.split("|")[0]) || 0,
+        slotStart: slotKey.split("|")[1] ?? "",
       });
       if (result.ok) {
         try {
@@ -134,6 +151,15 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
       } else {
         setStatus("idle");
         setError(result.error);
+        if (result.error === "SLOT_TAKEN") {
+          // Someone else got that time: show what is still free.
+          setSlotKey("");
+          try {
+            const fresh = await fetchOpenSlots();
+            setSlots(fresh.slots);
+            setEventDays(fresh.days);
+          } catch {}
+        }
       }
     } catch (err) {
       console.error(err);
@@ -167,9 +193,9 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
   const busy = status !== "idle";
 
   return (
-    <Shell title={t.title}>
+    <Shell title={mode === "scheduled" ? t.titleScheduled : t.title}>
       {ticketBanner}
-      <p className="text-muted">{t.intro}</p>
+      <p className="text-muted">{mode === "scheduled" ? t.introScheduled : t.intro}</p>
       {deadline && (
         <p className="mt-2 text-sm text-muted">
           {t.deadline}: <span className="font-medium text-ink">{fmtDateTime(deadline, lang)} WIB</span>
@@ -271,7 +297,10 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
                     name="topic"
                     value={topic.id}
                     checked={topicId === topic.id}
-                    onChange={() => setTopicId(topic.id)}
+                    onChange={() => {
+                      setTopicId(topic.id);
+                      setSlotKey("");
+                    }}
                     className="accent-[var(--accent)]"
                   />
                   <span className="headline text-3xl">{lang === "id" ? topic.name_id : topic.name_en}</span>
@@ -280,6 +309,68 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
             </div>
           </fieldset>
 
+        </section>
+
+        <section className="card space-y-4">
+          <h2 className="section-title">{t.sectionVisit}</h2>
+          <p className="text-sm text-muted">
+            <span className="font-bold text-ink">{visit === "scheduled" ? t.visitScheduled : t.visitWalkIn}</span>
+            {" · "}
+            {visit === "scheduled" ? t.visitScheduledHint : t.visitWalkInHint}{" "}
+            <Link href={visit === "scheduled" ? "/" : "/jadwal"} className="font-medium text-accent underline">
+              {visit === "scheduled" ? t.switchToWalkIn : t.switchToScheduled}
+            </Link>
+          </p>
+          {visit === "scheduled" && (
+            <fieldset>
+              <legend className="label">
+                {t.pickTime} <span className="text-accent">*</span>
+              </legend>
+              {!topicId ? (
+                <p className="mt-2 text-sm text-muted">{t.pickTopicFirst}</p>
+              ) : topicSlots.length === 0 ? (
+                <p className="mt-2 text-sm text-muted">
+                  {t.noSlots}{" "}
+                  <Link href="/" className="font-medium text-accent underline">
+                    {t.switchToWalkIn}
+                  </Link>
+                </p>
+              ) : (
+                ([1, 2] as const).map((day) => {
+                  const list = topicSlots.filter((x) => x.day === day);
+                  if (!list.length) return null;
+                  return (
+                    <div key={day} className="mt-3">
+                      <p className="section-title text-sm text-muted">{dayLabel(day, eventDays)}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {list.map((x) => {
+                          const key = `${x.day}|${x.start}`;
+                          return (
+                            <label
+                              key={key}
+                              className={`cursor-pointer rounded-[10px] border-2 px-4 py-2 text-base font-bold tabular-nums transition ${
+                                slotKey === key ? "border-accent bg-accent text-white" : "border-line hover:border-muted"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="slot"
+                                value={key}
+                                checked={slotKey === key}
+                                onChange={() => setSlotKey(key)}
+                                className="sr-only"
+                              />
+                              {x.start}–{x.end}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </fieldset>
+          )}
         </section>
 
         <section className="card space-y-4">
@@ -310,7 +401,7 @@ export default function RegistrationForm({ topics, deadline, closed }: Props) {
         )}
 
         <button type="submit" disabled={busy} className="btn-primary w-full py-3.5 text-base sm:w-auto sm:px-10">
-          {status === "uploading" ? t.uploading : status === "submitting" ? t.submitting : t.submit}
+          {status === "uploading" ? t.uploading : status === "submitting" ? t.submitting : visit === "scheduled" ? t.submitScheduled : t.submit}
         </button>
       </form>
     </Shell>

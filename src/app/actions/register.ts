@@ -5,6 +5,8 @@ import { adminDb, BUCKET } from "@/lib/supabase/admin";
 import type { ErrorCode } from "@/lib/i18n";
 import { CV_MAX, PORTFOLIO_MAX } from "@/lib/limits";
 import { isEducation, isLookingFor } from "@/lib/options";
+import { loadOpenSlots, type OpenSlot } from "@/lib/open-slots";
+import { isDay, type EventDays } from "@/lib/slots";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -38,6 +40,11 @@ async function registrationOpen() {
   return !data?.registration_deadline || new Date(data.registration_deadline) > new Date();
 }
 
+/** Fresh list of bookable times (used when someone else just took the one on screen). */
+export async function fetchOpenSlots(): Promise<{ slots: OpenSlot[]; days: EventDays }> {
+  return loadOpenSlots();
+}
+
 export type RegistrationInput = {
   fullName: string;
   email: string;
@@ -57,6 +64,10 @@ export type RegistrationInput = {
   portfolioUrl: string;
   consent: boolean;
   language: "en" | "id";
+  /** "walk_in" = take a queue number; "scheduled" = book the time slotDay + slotStart. */
+  visit: "walk_in" | "scheduled";
+  slotDay: number;
+  slotStart: string;
 };
 
 export type RegistrationResult =
@@ -109,6 +120,11 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   if (!UUID_RE.test(input.folder)) return { ok: false, error: "CV_MISSING" };
   if (!raw.hasPortfolioFile && !input.portfolioUrl) return { ok: false, error: "PORTFOLIO_MISSING" };
 
+  const scheduled = raw.visit === "scheduled";
+  if (scheduled && (!isDay(raw.slotDay) || !/^\d{2}:\d{2}$/.test(String(raw.slotStart)))) {
+    return { ok: false, error: "SLOT_MISSING" };
+  }
+
   const db = adminDb();
 
   // Check the uploaded files really exist and respect the size limits.
@@ -128,7 +144,7 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
   const cvPath = `${input.folder}/cv.pdf`;
   const portfolioPath = raw.hasPortfolioFile ? `${input.folder}/portfolio.pdf` : null;
 
-  const { data, error } = await db.rpc("join_queue", {
+  const args = {
     p_email: input.email,
     p_full_name: input.fullName,
     p_phone: input.phone,
@@ -146,10 +162,13 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
     p_portfolio_path: portfolioPath,
     p_portfolio_url: input.portfolioUrl,
     p_language: raw.language === "id" ? "id" : "en",
-  });
+  };
+  const { data, error } = scheduled
+    ? await db.rpc("join_queue_scheduled", { ...args, p_day: raw.slotDay, p_start: raw.slotStart })
+    : await db.rpc("join_queue", args);
 
   if (error) {
-    const known: ErrorCode[] = ["QUEUE_CLOSED", "INVALID_TOPIC"];
+    const known: ErrorCode[] = ["QUEUE_CLOSED", "INVALID_TOPIC", "SLOT_TAKEN"];
     const code = known.find((k) => error.message.includes(k));
     if (!code) console.error("join_queue", error);
     return { ok: false, error: code ?? "UNKNOWN" };

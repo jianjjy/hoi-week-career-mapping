@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { adminDb, BUCKET } from "@/lib/supabase/admin";
 import { localInputToISO } from "@/lib/time";
+import { templateSlots } from "@/lib/schedule-template";
+import { isDay, isKind } from "@/lib/slots";
 
-type Tab = "event" | "topics" | "instructors" | "queue" | "admins";
+type Tab = "event" | "topics" | "instructors" | "schedule" | "queue" | "admins";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 
@@ -97,6 +99,101 @@ export async function deleteInstructor(fd: FormData) {
   const { error } = await adminDb().from("instructors").delete().eq("id", str(fd, "id"));
   check("instructors", error);
   back("instructors", undefined, "Instructor removed.");
+}
+
+// ---------- Schedule (scheduled / walk-in slots per instructor) ----------
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function isBooked(slotId: string) {
+  const { count } = await adminDb().from("applicants").select("id", { count: "exact", head: true }).eq("slot_id", slotId);
+  return (count ?? 0) > 0;
+}
+
+export async function saveEventDays(fd: FormData) {
+  await requireAdmin();
+  const d1 = str(fd, "day1_date");
+  const d2 = str(fd, "day2_date");
+  if ((d1 && !DATE_RE.test(d1)) || (d2 && !DATE_RE.test(d2))) back("schedule", "Tanggal tidak valid.");
+  const { error } = await adminDb()
+    .from("settings")
+    .update({ day1_date: d1 || null, day2_date: d2 || null })
+    .eq("id", 1);
+  check("schedule", error);
+  back("schedule", undefined, "Tanggal acara disimpan.");
+}
+
+/** Replaces an instructor's slots with one column of the HoI Week schedule. Slots someone already booked are kept. */
+export async function applyTemplate(fd: FormData) {
+  await requireAdmin();
+  const instructorId = str(fd, "instructor_id");
+  const tpl = templateSlots(str(fd, "template"));
+  if (!instructorId || !tpl) back("schedule", "Pilih instruktur dan jadwal.");
+  const db = adminDb();
+  const [{ data: existing }, { data: booked }] = await Promise.all([
+    db.from("instructor_slots").select("id, day, start_time, kind").eq("instructor_id", instructorId),
+    db.from("applicants").select("slot_id").not("slot_id", "is", null),
+  ]);
+  const bookedIds = new Set((booked ?? []).map((b) => b.slot_id));
+  const key = (day: number, start: string) => `${day}|${start.slice(0, 5)}`;
+  const have = new Map((existing ?? []).map((e) => [key(e.day, e.start_time), e]));
+  const want = new Set(tpl.map((t) => key(t.day, t.start_time)));
+
+  for (const t of tpl) {
+    const cur = have.get(key(t.day, t.start_time));
+    if (cur) {
+      // A booked scheduled slot must stay scheduled.
+      if (bookedIds.has(cur.id) && t.kind !== "scheduled") continue;
+      const { error } = await db.from("instructor_slots").update({ kind: t.kind, end_time: t.end_time }).eq("id", cur.id);
+      check("schedule", error);
+    } else {
+      const { error } = await db.from("instructor_slots").insert({ instructor_id: instructorId, ...t });
+      check("schedule", error);
+    }
+  }
+  const drop = (existing ?? []).filter((e) => !want.has(key(e.day, e.start_time)) && !bookedIds.has(e.id)).map((e) => e.id);
+  if (drop.length) {
+    const { error } = await db.from("instructor_slots").delete().in("id", drop);
+    check("schedule", error);
+  }
+  back("schedule", undefined, "Jadwal dipasang.");
+}
+
+export async function saveSlot(fd: FormData) {
+  await requireAdmin();
+  const id = str(fd, "id");
+  const kind = str(fd, "kind");
+  if (!isKind(kind)) back("schedule", "Jenis slot tidak valid.");
+  if (kind === "walk_in" && (await isBooked(id))) back("schedule", "Slot ini sudah dipesan seseorang, jadi tidak bisa diubah ke walk-in.");
+  const { error } = await adminDb().from("instructor_slots").update({ kind }).eq("id", id);
+  check("schedule", error);
+  back("schedule", undefined, "Slot disimpan.");
+}
+
+export async function deleteSlot(fd: FormData) {
+  await requireAdmin();
+  const id = str(fd, "id");
+  if (await isBooked(id)) back("schedule", "Slot ini sudah dipesan seseorang. Pindahkan atau hapus pemesannya dulu.");
+  const { error } = await adminDb().from("instructor_slots").delete().eq("id", id);
+  check("schedule", error);
+  back("schedule", undefined, "Slot dihapus.");
+}
+
+export async function addSlot(fd: FormData) {
+  await requireAdmin();
+  const day = Number(str(fd, "day"));
+  const start = str(fd, "start_time");
+  const end = str(fd, "end_time");
+  const kind = str(fd, "kind");
+  if (!isDay(day) || !isKind(kind) || !TIME_RE.test(start) || !TIME_RE.test(end) || end <= start) {
+    back("schedule", "Isi hari, jam mulai, jam selesai (setelah jam mulai), dan jenis slot.");
+  }
+  const { error } = await adminDb()
+    .from("instructor_slots")
+    .insert({ instructor_id: str(fd, "instructor_id"), day, start_time: start, end_time: end, kind });
+  check("schedule", error, { "23505": "Instruktur ini sudah punya slot pada jam itu." });
+  back("schedule", undefined, "Slot ditambahkan.");
 }
 
 // ---------- Queue ----------
