@@ -11,7 +11,7 @@ import { BUCKET_NAME } from "@/lib/bucket";
 import { EDUCATION, LOOKING_FOR } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
 import type { OpenSlot } from "@/lib/open-slots";
-import { dayLabel, type EventDays } from "@/lib/slots";
+import { dayLabel, type Day, type EventDays } from "@/lib/slots";
 
 export type PublicTopic = { id: string; name_en: string; name_id: string };
 
@@ -22,6 +22,9 @@ type Props = {
   /** Scheduled times still free, per topic (instructors stay hidden). */
   openSlots: OpenSlot[];
   days: EventDays;
+  /** Event days each topic has instructors on (empty until a schedule exists). */
+  topicDays: Record<string, Day[]>;
+  defaultDay: Day;
   /** "/" opens walk-in, "/jadwal" opens booking a time. */
   mode: "walk_in" | "scheduled";
 };
@@ -44,7 +47,7 @@ const empty = {
 
 const fileKey = (f: File | null) => (f ? `${f.name}:${f.size}:${f.lastModified}` : "");
 
-export default function RegistrationForm({ topics, deadline, closed, openSlots, days, mode }: Props) {
+export default function RegistrationForm({ topics, deadline, closed, openSlots, days, topicDays, defaultDay, mode }: Props) {
   // The applicant side is Indonesian only.
   const lang: Lang = "id";
   const t = dict[lang];
@@ -59,6 +62,11 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
   const [slotKey, setSlotKey] = useState(""); // "day|HH:MM"
   const [slots, setSlots] = useState(openSlots);
   const [eventDays, setEventDays] = useState(days);
+  // Walk-in: the applicant says which day they come, and only topics with instructors that day are offered.
+  const [walkDay, setWalkDay] = useState<Day>(defaultDay);
+  const hasSchedule = Object.keys(topicDays).length > 0;
+  const shownTopics =
+    mode === "walk_in" && hasSchedule ? topics.filter((x) => (topicDays[x.id] ?? []).includes(walkDay)) : topics;
   const topicSlots = slots.filter((x) => x.topicId === topicId);
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [portfolioFile, setPortfolioFile] = useState<File | null>(null);
@@ -280,12 +288,43 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
 
         <section className="card space-y-4">
           <h2 className="section-title">{t.sectionTopic}</h2>
+          {mode === "walk_in" && hasSchedule && (
+            <fieldset>
+              <legend className="label">
+                {t.pickDay} <span className="text-accent">*</span>
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {([1, 2] as const).map((d) => (
+                  <label
+                    key={d}
+                    className={`cursor-pointer rounded-[10px] border-2 px-4 py-2 text-base font-bold transition ${
+                      walkDay === d ? "border-accent bg-accent text-white" : "border-line hover:border-muted"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="walkDay"
+                      value={d}
+                      checked={walkDay === d}
+                      onChange={() => {
+                        setWalkDay(d);
+                        setTopicId("");
+                      }}
+                      className="sr-only"
+                    />
+                    {dayLabel(d, eventDays)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset>
             <legend className="label">
               {t.topic} <span className="text-accent">*</span>
             </legend>
+            {shownTopics.length === 0 && <p className="mt-2 text-sm text-muted">{t.noTopicsToday}</p>}
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              {topics.map((topic) => (
+              {shownTopics.map((topic) => (
                 <label
                   key={topic.id}
                   className={`flex cursor-pointer items-center gap-3 rounded-[10px] border-2 p-4 transition ${

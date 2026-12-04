@@ -77,3 +77,21 @@ export function slotIsOver(slot: Pick<Slot, "day" | "end_time">, days: EventDays
   if (date < t.date) return true;
   return date === t.date && t.minutes >= toMinutes(slot.end_time);
 }
+
+/** "Hari 1 · 10 Des" for compact switches. */
+export function dayShortLabel(day: Day, days: EventDays) {
+  const date = dateOf(days, day);
+  if (!date) return `Hari ${day}`;
+  const short = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "numeric", month: "short" }).format(
+    new Date(`${date}T12:00:00+07:00`),
+  );
+  return `Hari ${day} · ${short}`;
+}
+
+/** The day to show first: today if it is an event day, otherwise the next one still to come (day 2 once day 1 is over). */
+export function defaultEventDay(days: EventDays, now = new Date()): Day {
+  const today = todayEventDay(days, now);
+  if (today) return today;
+  const { date } = jakartaNow(now);
+  return days.day1_date && date > days.day1_date ? 2 : 1;
+}

@@ -4,14 +4,16 @@ import AutoRefresh from "@/components/AutoRefresh";
 import { siteOrigin } from "@/lib/origin";
 import { queueLabel } from "@/lib/queue";
 import { adminDb } from "@/lib/supabase/admin";
-import { KIND_LABEL, slotState, type Slot } from "@/lib/slots";
+import Link from "next/link";
+import { dayShortLabel, defaultEventDay, KIND_LABEL, slotState, type Day, type Slot } from "@/lib/slots";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Sedang dilayani · HOI Week 2026", robots: { index: false } };
 
 // Public "now serving" screen for a TV near the waiting area.
 // One card per table/instructor with the number they are seeing, plus how many wait per topic. No names of applicants.
-export default async function BoardPage() {
+export default async function BoardPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+  const sp = await searchParams;
   const db = adminDb();
   const joinUrl = `${await siteOrigin()}/`;
   const [qr, topics, instructors, rows, slotsRes, settings] = await Promise.all([
@@ -27,12 +29,19 @@ export default async function BoardPage() {
   ]);
   const days = { day1_date: settings.data?.day1_date ?? null, day2_date: settings.data?.day2_date ?? null };
   const now = new Date();
+  // Which event day to show: ?day=1|2, otherwise today (or the next day still to come).
+  const day: Day = sp.day === "1" ? 1 : sp.day === "2" ? 2 : defaultEventDay(days, now);
   // What each table is doing right now (only known once the event dates are set).
   const modeNow = new Map<string, "scheduled" | "walk_in">();
-  for (const x of (slotsRes.data ?? []) as Slot[]) {
+  const slotList = (slotsRes.data ?? []) as Slot[];
+  for (const x of slotList) {
     if (slotState(x, days, now) === "now") modeNow.set(x.instructor_id, x.kind);
   }
-  const topicList = topics.data ?? [];
+  // Only the tables that work on the chosen day (all of them while no schedule is set up yet).
+  const workingToday = new Set(slotList.filter((x) => x.day === day).map((x) => x.instructor_id));
+  const deskList = slotList.length ? (instructors.data ?? []).filter((i) => workingToday.has(i.id)) : (instructors.data ?? []);
+  const topicsWithDesks = (topics.data ?? []).filter((t) => deskList.some((i) => i.topic_id === t.id));
+  const topicList = topicsWithDesks.length ? topicsWithDesks : (topics.data ?? []);
   const all = rows.data ?? [];
   const current = new Map(
     all.filter((r) => r.queue_status === "called" && r.instructor_id).map((r) => [r.instructor_id as string, r]),
@@ -45,6 +54,19 @@ export default async function BoardPage() {
         <AutoRefresh seconds={5} />
         <div className="flex items-center justify-between">
           <h1 className="headline text-[calc(var(--u)*9)] leading-none">Sedang dilayani</h1>
+          <nav className="flex flex-col gap-[calc(var(--u)*0.8)]" aria-label="Pilih hari">
+            {([1, 2] as const).map((d) => (
+              <Link
+                key={d}
+                href={`/board?day=${d}`}
+                className={`rounded-full px-[calc(var(--u)*1.6)] py-[calc(var(--u)*0.5)] text-center text-[calc(var(--u)*1.5)] font-bold uppercase tracking-wider ${
+                  d === day ? "bg-accent text-white" : "bg-surface text-accent"
+                }`}
+              >
+                {dayShortLabel(d, days)}
+              </Link>
+            ))}
+          </nav>
           <div className="flex items-center gap-[calc(var(--u)*1.5)] rounded-[calc(var(--u)*1.6)] bg-surface p-[calc(var(--u)*1.2)]">
             <div className="w-[calc(var(--u)*9)] shrink-0" dangerouslySetInnerHTML={{ __html: qr }} />
             <p className="headline max-w-[calc(var(--u)*13)] text-[calc(var(--u)*3)] leading-none">Scan untuk ambil nomor antrean</p>
@@ -56,7 +78,7 @@ export default async function BoardPage() {
           style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(topicList.length, 1), 3)}, minmax(0, 1fr))` }}
         >
           {topicList.map((t) => {
-            const desks = (instructors.data ?? []).filter((i) => i.topic_id === t.id);
+            const desks = deskList.filter((i) => i.topic_id === t.id);
             const waiting = all.filter((r) => r.topic_id === t.id && r.queue_status === "waiting" && r.visit_kind === "walk_in").length;
             return (
               <section key={t.id}>
