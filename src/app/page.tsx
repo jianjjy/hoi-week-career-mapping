@@ -1,15 +1,9 @@
 import RegistrationForm from "@/components/RegistrationForm";
-import { adminDb } from "@/lib/supabase/admin";
+import { loadFormData } from "@/lib/form-data";
 
 export const dynamic = "force-dynamic";
 
+// Walk-in queue: this is the address in the QR code on the poster and the TV.
 export default async function Home() {
-  const db = adminDb();
-  const [settings, topics] = await Promise.all([
-    db.from("settings").select("registration_deadline, queue_open").eq("id", 1).single(),
-    db.from("topics").select("id, name_en, name_id").eq("active", true).order("sort").order("name_en"),
-  ]);
-  const deadline = settings.data?.registration_deadline ?? null;
-  const closed = settings.data?.queue_open === false || (!!deadline && new Date(deadline) <= new Date());
-  return <RegistrationForm topics={topics.data ?? []} deadline={deadline} closed={closed} />;
+  return <RegistrationForm {...await loadFormData()} mode="walk_in" />;
 }

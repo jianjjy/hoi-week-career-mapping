@@ -222,11 +222,24 @@ export default function TicketView({
         <p className="headline mt-2 text-[7.5rem] tabular-nums sm:text-[9rem]">{ticket.label}</p>
         <p className={`mt-2 text-sm ${called ? "text-white/90" : "text-muted"}`}>
           {tt.topic}: <span className="font-medium">{topic}</span>
+          {" · "}
+          {ticket.kind === "scheduled" ? tt.kindScheduled : tt.kindWalkIn}
           {ticket.firstName && <> · {ticket.firstName}</>}
         </p>
 
         <div className={`mt-6 rounded-[10px] p-4 ${called ? "bg-white/15" : "bg-canvas"}`}>
-          {ticket.status === "waiting" && (
+          {ticket.status === "waiting" && ticket.kind === "scheduled" && (
+            <>
+              <p className="text-lg font-semibold">{tt.scheduledTitle}</p>
+              <p className="headline mt-1 text-6xl tabular-nums">{ticket.slot?.time ?? ""}</p>
+              <p className="mt-1 text-sm text-muted">
+                {ticket.slot?.day}
+                {ticket.slot?.place && <> · {ticket.slot.place}</>}
+              </p>
+              <p className="mt-3 text-sm text-muted">{tt.scheduledHint}</p>
+            </>
+          )}
+          {ticket.status === "waiting" && ticket.kind === "walk_in" && (
             <>
               <p className="text-lg font-semibold">{ticket.ahead === 0 ? tt.next : tt.waitingTitle}</p>
               {ticket.ahead > 0 && <p className="mt-1 text-2xl font-bold">{tt.ahead(ticket.ahead)}</p>}

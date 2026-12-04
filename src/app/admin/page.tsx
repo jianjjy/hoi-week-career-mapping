@@ -4,8 +4,15 @@ import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
 import { fmtTime, isoToLocalInput } from "@/lib/time";
 import { queueLabel, STATUS_LABEL, type QueueStatus } from "@/lib/queue";
+import { SCHEDULE_TEMPLATES } from "@/lib/schedule-template";
+import { dayLabel, KIND_LABEL, timeRange, type Slot } from "@/lib/slots";
 import {
   addAdmin,
+  addSlot,
+  applyTemplate,
+  deleteSlot,
+  saveEventDays,
+  saveSlot,
   deleteInstructor,
   deleteTopic,
   removeAdmin,
@@ -21,11 +28,12 @@ import {
 export const dynamic = "force-dynamic";
 
 const TABS = [
-  ["queue", "Queue"],
-  ["event", "Settings & QR"],
-  ["topics", "Topics"],
-  ["instructors", "Instructors"],
-  ["admins", "Admins"],
+  ["queue", "Antrean"],
+  ["event", "Pengaturan & QR"],
+  ["topics", "Topik"],
+  ["instructors", "Instruktur"],
+  ["schedule", "Jadwal"],
+  ["admins", "Admin"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -39,8 +47,8 @@ export default async function AdminPage({
   const tab: Tab = (TABS.find(([k]) => k === params.tab)?.[0] ?? "queue") as Tab;
   const db = adminDb();
 
-  const [settings, topics, instructors, applicants, admins] = await Promise.all([
-    db.from("settings").select("event_name, registration_deadline, slot_minutes, queue_open").eq("id", 1).single(),
+  const [settings, topics, instructors, applicants, admins, slotsRes] = await Promise.all([
+    db.from("settings").select("event_name, registration_deadline, slot_minutes, queue_open, day1_date, day2_date").eq("id", 1).single(),
     db.from("topics").select("*").order("sort").order("name_en"),
     db.from("instructors").select("*").order("name"),
     db
@@ -48,7 +56,12 @@ export default async function AdminPage({
       .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, joined_at, created_at")
       .order("joined_at", { ascending: false, nullsFirst: false }),
     db.from("admins").select("*").order("email"),
+    db.from("instructor_slots").select("id, instructor_id, day, start_time, end_time, kind").order("day").order("start_time"),
   ]);
+  const slotList = (slotsRes.data ?? []) as Slot[];
+  const bookedSlotIds = new Set(
+    ((await db.from("applicants").select("slot_id").not("slot_id", "is", null)).data ?? []).map((b) => b.slot_id as string),
+  );
 
   const topicList = topics.data ?? [];
   const instructorList = instructors.data ?? [];
@@ -128,7 +141,13 @@ export default async function AdminPage({
                   <Link href="/admin/poster" target="_blank" className="font-medium text-accent hover:underline">
                     Printable QR poster ↗
                   </Link>
-                  <span className="text-muted"> · print it (A4) and put it at the entrance. Scanning it opens the sign-up page.</span>
+                  <span className="text-muted"> · print it (A4) and put it at the entrance. Scanning it opens the walk-in sign-up page.</span>
+                </li>
+                <li>
+                  <Link href="/jadwal" target="_blank" className="font-medium text-accent hover:underline">
+                    Halaman pesan jam (/jadwal) ↗
+                  </Link>
+                  <span className="text-muted"> · share this link before the event so people can book a scheduled time.</span>
                 </li>
                 <li>
                   <Link href="/board" target="_blank" className="font-medium text-accent hover:underline">
@@ -224,6 +243,127 @@ export default async function AdminPage({
               <button className="btn-primary">Add instructor</button>
             </form>
           </section>
+        )}
+
+        {tab === "schedule" && (
+          <>
+            <section className="card">
+              <h2 className="section-title">Tanggal acara</h2>
+              <form action={saveEventDays} className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="block">
+                  <span className="label block">Hari 1</span>
+                  <input name="day1_date" type="date" defaultValue={s?.day1_date ?? ""} className="input mt-1" />
+                </label>
+                <label className="block">
+                  <span className="label block">Hari 2</span>
+                  <input name="day2_date" type="date" defaultValue={s?.day2_date ?? ""} className="input mt-1" />
+                </label>
+                <button className="btn-primary">Simpan tanggal</button>
+              </form>
+              <p className="mt-2 text-xs text-muted">
+                Dipakai untuk menandai slot &quot;Sekarang&quot;, menampilkan tanggal di halaman pesan jam, dan menyembunyikan jam yang sudah lewat.
+              </p>
+            </section>
+
+            <section className="card">
+              <h2 className="section-title">Jadwal instruktur</h2>
+              <p className="mt-1 text-sm text-muted">
+                Tiap slot 15 menit adalah <strong>Terjadwal</strong> (pelamar memesan jam itu lewat{" "}
+                <span className="font-medium text-ink">/jadwal</span>) atau <strong>Walk-in</strong> (instruktur memanggil
+                antrean walk-in). Waktu tanpa slot = istirahat, Stage focus, atau makan siang. Pilih &quot;jadwal contoh&quot;
+                dari tabel HoI Week untuk mengisi satu instruktur sekaligus; slot yang sudah dipesan tidak ikut terhapus.
+              </p>
+              <div className="mt-4 space-y-3">
+                {instructorList.map((i) => {
+                  const mine = slotList.filter((x) => x.instructor_id === i.id);
+                  return (
+                    <details key={i.id} className="rounded-xl border border-line p-4" open={mine.length === 0}>
+                      <summary className="cursor-pointer text-sm font-medium">
+                        {i.name} · {topicName.get(i.topic_id)}
+                        {i.desk ? ` · ${i.desk}` : ""}
+                        <span className="font-normal text-muted">
+                          {" "}
+                          · {mine.filter((x) => x.kind === "scheduled").length} terjadwal ·{" "}
+                          {mine.filter((x) => x.kind === "walk_in").length} walk-in
+                        </span>
+                      </summary>
+                      <form action={applyTemplate} className="mt-3 flex flex-wrap items-end gap-3">
+                        <input type="hidden" name="instructor_id" value={i.id} />
+                        <label className="block">
+                          <span className="label block">Jadwal contoh</span>
+                          <select name="template" required defaultValue="" className="input mt-1">
+                            <option value="" disabled>
+                              Pilih…
+                            </option>
+                            {SCHEDULE_TEMPLATES.map((t) => (
+                              <option key={t.key} value={t.key}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button className="btn-secondary">Pasang jadwal ini</button>
+                      </form>
+                      <ul className="mt-4 divide-y divide-line text-sm">
+                        {mine.map((x) => (
+                          <li key={x.id} className="flex flex-wrap items-center gap-3 py-2">
+                            <span className="w-44 shrink-0 text-muted">
+                              {dayLabel(x.day, { day1_date: s?.day1_date ?? null, day2_date: s?.day2_date ?? null })}
+                            </span>
+                            <span className="w-24 shrink-0 font-semibold tabular-nums">{timeRange(x)}</span>
+                            <form action={saveSlot} className="flex items-center gap-2">
+                              <input type="hidden" name="id" value={x.id} />
+                              <select name="kind" defaultValue={x.kind} className="input w-auto py-1 text-sm">
+                                <option value="scheduled">{KIND_LABEL.scheduled}</option>
+                                <option value="walk_in">{KIND_LABEL.walk_in}</option>
+                              </select>
+                              <button className="btn-small">Simpan</button>
+                            </form>
+                            {bookedSlotIds.has(x.id) ? (
+                              <span className="text-xs font-medium text-accent">Sudah dipesan</span>
+                            ) : (
+                              <form action={deleteSlot}>
+                                <input type="hidden" name="id" value={x.id} />
+                                <button className="btn-danger">Hapus</button>
+                              </form>
+                            )}
+                          </li>
+                        ))}
+                        {mine.length === 0 && <li className="py-2 text-muted">Belum ada slot.</li>}
+                      </ul>
+                      <form action={addSlot} className="mt-3 flex flex-wrap items-end gap-3">
+                        <input type="hidden" name="instructor_id" value={i.id} />
+                        <label className="block">
+                          <span className="label block">Hari</span>
+                          <select name="day" defaultValue="1" className="input mt-1 w-auto">
+                            <option value="1">Hari 1</option>
+                            <option value="2">Hari 2</option>
+                          </select>
+                        </label>
+                        <label className="block">
+                          <span className="label block">Mulai</span>
+                          <input name="start_time" type="time" required className="input mt-1 w-auto" />
+                        </label>
+                        <label className="block">
+                          <span className="label block">Selesai</span>
+                          <input name="end_time" type="time" required className="input mt-1 w-auto" />
+                        </label>
+                        <label className="block">
+                          <span className="label block">Jenis</span>
+                          <select name="kind" defaultValue="walk_in" className="input mt-1 w-auto">
+                            <option value="scheduled">{KIND_LABEL.scheduled}</option>
+                            <option value="walk_in">{KIND_LABEL.walk_in}</option>
+                          </select>
+                        </label>
+                        <button className="btn-secondary">Tambah slot</button>
+                      </form>
+                    </details>
+                  );
+                })}
+                {instructorList.length === 0 && <p className="text-sm text-muted">Tambahkan instruktur dulu di tab Instruktur.</p>}
+              </div>
+            </section>
+          </>
         )}
 
         {tab === "queue" && (
