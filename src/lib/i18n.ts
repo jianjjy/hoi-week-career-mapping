@@ -11,6 +11,8 @@ export const dict = {
     sectionProfile: "Your profile",
     sectionTopic: "Topic",
     sectionFiles: "CV and portfolio",
+    pickDay: "Which day are you coming?",
+    noTopicsToday: "No instructors are working on this day yet.",
     sectionVisit: "How you'll come",
     titleScheduled: "Career Mapping Booking",
     introScheduled:
@@ -116,6 +118,8 @@ export const dict = {
     sectionProfile: "Profil kamu",
     sectionTopic: "Topik",
     sectionFiles: "CV dan portofolio",
+    pickDay: "Hari apa kamu datang?",
+    noTopicsToday: "Belum ada instruktur yang bertugas di hari ini.",
     sectionVisit: "Cara datang",
     titleScheduled: "Pesan Jam Career Mapping",
     introScheduled:
