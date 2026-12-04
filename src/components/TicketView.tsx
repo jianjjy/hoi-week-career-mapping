@@ -236,7 +236,7 @@ export default function TicketView({
                 {ticket.slot?.day}
                 {ticket.slot?.place && <> · {ticket.slot.place}</>}
               </p>
-              <p className="mt-3 text-sm text-muted">{tt.scheduledHint}</p>
+              <p className="mt-3 rounded-[10px] bg-accent-soft px-3 py-2 text-sm font-medium text-accent">{tt.scheduledHint}</p>
             </>
           )}
           {ticket.status === "waiting" && ticket.kind === "walk_in" && (

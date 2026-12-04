@@ -11,7 +11,7 @@ import { BUCKET_NAME } from "@/lib/bucket";
 import { EDUCATION, LOOKING_FOR } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
 import type { OpenSlot } from "@/lib/open-slots";
-import { dayLabel, type Day, type EventDays } from "@/lib/slots";
+import { dayLabel, todayEventDay, type Day, type EventDays } from "@/lib/slots";
 
 export type PublicTopic = { id: string; name_en: string; name_id: string };
 
@@ -68,6 +68,11 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
   const shownTopics =
     mode === "walk_in" && hasSchedule ? topics.filter((x) => (topicDays[x.id] ?? []).includes(walkDay)) : topics;
   const topicSlots = slots.filter((x) => x.topicId === topicId);
+  // On the booking page the walk-in link only appears on an event day, once no scheduled time is left that day
+  // (for the chosen topic, or for any topic while none is chosen).
+  const today = todayEventDay(eventDays);
+  const walkInOpen =
+    today !== null && !slots.some((x) => x.day === today && (!topicId || x.topicId === topicId));
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [portfolioFile, setPortfolioFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
@@ -356,9 +361,11 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
             <span className="font-bold text-ink">{visit === "scheduled" ? t.visitScheduled : t.visitWalkIn}</span>
             {" · "}
             {visit === "scheduled" ? t.visitScheduledHint : t.visitWalkInHint}{" "}
-            <Link href={visit === "scheduled" ? "/" : "/jadwal"} className="font-medium text-accent underline">
-              {visit === "scheduled" ? t.switchToWalkIn : t.switchToScheduled}
-            </Link>
+            {(visit === "walk_in" || walkInOpen) && (
+              <Link href={visit === "scheduled" ? "/" : "/jadwal"} className="font-medium text-accent underline">
+                {visit === "scheduled" ? t.switchToWalkIn : t.switchToScheduled}
+              </Link>
+            )}
           </p>
           {visit === "scheduled" && (
             <fieldset>
@@ -370,9 +377,11 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
               ) : topicSlots.length === 0 ? (
                 <p className="mt-2 text-sm text-muted">
                   {t.noSlots}{" "}
-                  <Link href="/" className="font-medium text-accent underline">
-                    {t.switchToWalkIn}
-                  </Link>
+                  {walkInOpen && (
+                    <Link href="/" className="font-medium text-accent underline">
+                      {t.switchToWalkIn}
+                    </Link>
+                  )}
                 </p>
               ) : (
                 ([1, 2] as const).map((day) => {
