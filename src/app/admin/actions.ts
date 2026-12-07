@@ -58,6 +58,7 @@ export async function saveTopic(fd: FormData) {
     name_id: str(fd, "name_id") || str(fd, "name_en"),
     sort: Number(str(fd, "sort")) || 0,
     active: fd.get("active") === "on",
+    choose_mentor: fd.get("choose_mentor") === "on",
   };
   if (!row.name_en) back("topics", "The English name is required.");
   const db = adminDb();

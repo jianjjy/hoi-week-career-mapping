@@ -8,7 +8,7 @@ export async function loadFormData() {
   const db = adminDb();
   const [settings, topics, open, instructors, slots] = await Promise.all([
     db.from("settings").select("registration_deadline, queue_open").eq("id", 1).single(),
-    db.from("topics").select("id, name_en, name_id").eq("active", true).order("sort").order("name_en"),
+    db.from("topics").select("*").eq("active", true).order("sort").order("name_en"),
     loadOpenSlots(),
     db.from("instructors").select("id, topic_id").eq("active", true),
     db.from("instructor_slots").select("instructor_id, day"),
@@ -25,7 +25,13 @@ export async function loadFormData() {
   const deadline = settings.data?.registration_deadline ?? null;
   const closed = settings.data?.queue_open === false || (!!deadline && new Date(deadline) <= new Date());
   return {
-    topics: topics.data ?? [],
+    // Only what the public form needs ("*" above so it works before choose_mentor exists).
+    topics: (topics.data ?? []).map((t) => ({
+      id: t.id as string,
+      name_en: t.name_en as string,
+      name_id: t.name_id as string,
+      choose_mentor: t.choose_mentor === true,
+    })),
     deadline,
     closed,
     openSlots: open.slots,
