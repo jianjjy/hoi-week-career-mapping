@@ -118,7 +118,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Promis
                           )}
                         </div>
                         <p className="headline text-[calc(var(--u)*6.5)] leading-none tabular-nums">
-                          {r ? queueLabel(t.name_en, r.queue_number) : <span className="text-muted">—</span>}
+                          {r ? queueLabel(t.name_en, r.queue_number, r.visit_kind) : <span className="text-muted">—</span>}
                         </p>
                       </div>
                     );

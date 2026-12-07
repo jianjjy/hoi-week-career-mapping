@@ -113,7 +113,7 @@ export default async function InstructorPage({
                 </td>
                 <td>{topicName.get(r.topic_id)}</td>
                 <td className="whitespace-nowrap">
-                  <span className="font-semibold tabular-nums">{queueLabel(topicName.get(r.topic_id), r.queue_number)}</span>
+                  <span className="font-semibold tabular-nums">{queueLabel(topicName.get(r.topic_id), r.queue_number, r.visit_kind)}</span>
                   <div className="text-xs text-muted">
                     {r.queue_status ? STATUS_LABEL[r.queue_status] : "—"}
                     {r.joined_at && <> · {fmtTime(r.joined_at)}</>}
@@ -207,7 +207,7 @@ async function QueueView({
   const called = (calledRes.data ?? []) as Row[];
   const current = called.find((r) => r.instructor_id === me.id) ?? null;
   const others = called.filter((r) => r.instructor_id !== me.id);
-  const label = (r: Row) => queueLabel(topicName, r.queue_number);
+  const label = (r: Row) => queueLabel(topicName, r.queue_number, r.visit_kind);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8">

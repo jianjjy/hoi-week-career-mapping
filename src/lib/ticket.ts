@@ -66,7 +66,7 @@ export async function getTicket(token: string): Promise<TicketInfo | null> {
   const inst = instructor.data as { name: string; desk: string | null } | null;
 
   return {
-    label: queueLabel(topic.data?.name_en, a.queue_number),
+    label: queueLabel(topic.data?.name_en, a.queue_number, a.visit_kind),
     firstName: String(a.full_name).split(/\s+/)[0] ?? "",
     topicEn: topic.data?.name_en ?? "",
     topicIdName: topic.data?.name_id ?? topic.data?.name_en ?? "",

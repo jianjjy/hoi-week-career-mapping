@@ -20,7 +20,7 @@ async function notifyCalled(applicantId: string) {
   const db = adminDb();
   const { data: a } = await db
     .from("applicants")
-    .select("id, ticket_token, queue_number, language, topic_id, instructor_id")
+    .select("id, ticket_token, queue_number, visit_kind, language, topic_id, instructor_id")
     .eq("id", applicantId)
     .single();
   if (!a) return;
@@ -28,7 +28,7 @@ async function notifyCalled(applicantId: string) {
     db.from("topics").select("name_en").eq("id", a.topic_id).single(),
     db.from("instructors").select("name, desk").eq("id", a.instructor_id).single(),
   ]);
-  const label = queueLabel(topic.data?.name_en, a.queue_number);
+  const label = queueLabel(topic.data?.name_en, a.queue_number, a.visit_kind);
   const place = inst.data?.desk?.trim() || inst.data?.name || "";
   await notifyApplicant(a.id, {
     title: `Giliranmu! ${label}`,
