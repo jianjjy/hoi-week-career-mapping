@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
 import { fmtTime, isoToLocalInput } from "@/lib/time";
 import { queueLabel, STATUS_LABEL, type QueueStatus } from "@/lib/queue";
+import { lookingForLabel, studySummary } from "@/lib/options";
 import { SCHEDULE_TEMPLATES } from "@/lib/schedule-template";
 import { dayLabel, KIND_LABEL, timeRange, type Slot } from "@/lib/slots";
 import {
@@ -53,7 +54,7 @@ export default async function AdminPage({
     db.from("instructors").select("*").order("name"),
     db
       .from("applicants")
-      .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, visit_kind, joined_at, created_at")
+      .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, visit_kind, joined_at, created_at, education, institution, major, study_year, looking_for")
       .order("joined_at", { ascending: false, nullsFirst: false }),
     db.from("admins").select("*").order("email"),
     db.from("instructor_slots").select("id, instructor_id, day, start_time, end_time, kind").order("day").order("start_time"),
@@ -409,8 +410,12 @@ export default async function AdminPage({
                           {a.full_name}
                         </Link>
                         <div className="text-xs text-muted">{a.email}</div>
+                        <div className="text-xs text-muted">{studySummary(a)}</div>
                       </td>
-                      <td>{topicName.get(a.topic_id)}</td>
+                      <td>
+                        {topicName.get(a.topic_id)}
+                        <div className="text-xs text-muted">{lookingForLabel(a.looking_for)}</div>
+                      </td>
                       <td>
                         {a.queue_status ? STATUS_LABEL[a.queue_status as QueueStatus] : "—"}
                         {a.instructor_id && <div className="text-xs text-muted">{instructorName.get(a.instructor_id)}</div>}

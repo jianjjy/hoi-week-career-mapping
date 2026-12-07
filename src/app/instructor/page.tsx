@@ -2,7 +2,7 @@ import Link from "next/link";
 import StaffNav from "@/components/StaffNav";
 import { requireStaff } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
-import { educationLabel, lookingForLabel } from "@/lib/options";
+import { lookingForLabel, studySummary, workSummary } from "@/lib/options";
 import { fmtTime } from "@/lib/time";
 import { queueLabel, STATUS_LABEL, type QueueStatus } from "@/lib/queue";
 import AutoRefresh from "@/components/AutoRefresh";
@@ -13,8 +13,8 @@ import { KIND_LABEL, dayLabel, slotState, timeRange, type Slot } from "@/lib/slo
 
 export const dynamic = "force-dynamic";
 
-const COLUMNS =
-  "id, full_name, email, institution, major, study_year, education, looking_for, topic_id, instructor_id, queue_number, queue_status, joined_at, called_at, visit_kind, slot_id";
+// "*" so the page keeps working whether or not the newer columns (work_status, current_job) exist yet.
+const COLUMNS = "*";
 
 type Row = {
   id: string;
@@ -25,6 +25,8 @@ type Row = {
   study_year: string;
   education: string | null;
   looking_for: string | null;
+  work_status?: string | null;
+  current_job?: string | null;
   topic_id: string;
   instructor_id: string | null;
   queue_number: number | null;
@@ -98,8 +100,8 @@ export default async function InstructorPage({
               <th>Topik</th>
               <th>Antrean</th>
               <th>Instruktur</th>
-              <th>Sekolah / jurusan</th>
-              <th>Pendidikan · mencari</th>
+              <th>Pendidikan</th>
+              <th>Ingin membahas</th>
             </tr>
           </thead>
           <tbody>
@@ -124,15 +126,10 @@ export default async function InstructorPage({
                 </td>
                 <td>{r.instructor_id ? instructorName.get(r.instructor_id) : <span className="text-muted">—</span>}</td>
                 <td>
-                  {r.institution}
-                  <div className="text-xs text-muted">
-                    {r.major} · {r.study_year}
-                  </div>
+                  {studySummary(r)}
+                  {workSummary(r) && <div className="text-xs text-muted">{workSummary(r)}</div>}
                 </td>
-                <td>
-                  {educationLabel(r.education)}
-                  <div className="text-xs text-muted">{lookingForLabel(r.looking_for)}</div>
-                </td>
+                <td>{lookingForLabel(r.looking_for)}</td>
               </tr>
             ))}
             {rows.length === 0 && (
@@ -236,10 +233,10 @@ async function QueueView({
                 <span className="text-xl font-semibold">{current.full_name}</span>
               </div>
               <p className="mt-2 text-sm text-muted">
-                {current.visit_kind === "scheduled" ? "Terjadwal" : "Walk-in"} · {current.major} · {current.institution} ·{" "}
-                {current.study_year}
+                {current.visit_kind === "scheduled" ? "Terjadwal" : "Walk-in"} · {studySummary(current)}
+                {workSummary(current) && <> · {workSummary(current)}</>}
                 <br />
-                {educationLabel(current.education)} · {lookingForLabel(current.looking_for)}
+                Ingin membahas: {lookingForLabel(current.looking_for)}
                 <br />
                 Dipanggil {minutesSince(current.called_at)} menit lalu
               </p>
@@ -378,7 +375,7 @@ async function QueueView({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{r.full_name}</span>
                       <span className="block truncate text-xs text-muted">
-                        {r.major} · {r.institution}
+                        {studySummary(r)}
                       </span>
                     </span>
                     <span className="shrink-0 text-xs text-muted">{minutesSince(r.joined_at)} mnt</span>

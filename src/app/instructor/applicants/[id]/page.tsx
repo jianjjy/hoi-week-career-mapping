@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import StaffNav from "@/components/StaffNav";
 import { requireStaff } from "@/lib/auth";
 import { adminDb, BUCKET } from "@/lib/supabase/admin";
-import { educationLabel, lookingForLabel } from "@/lib/options";
+import { educationGroup, educationLabel, lookingForLabel, workSummary } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
 import { queueLabel, STATUS_LABEL, type QueueStatus } from "@/lib/queue";
 
@@ -26,14 +26,18 @@ export default async function ApplicantPage({ params }: { params: Promise<{ id: 
   const cvUrl = cv.data?.signedUrl;
   const portfolioFileUrl = portfolio?.data?.signedUrl;
 
+  const school = educationGroup(a.education) === "school";
+  const studying = a.work_status === "studying" || a.work_status === "study_work";
+  const work = workSummary(a);
   const info: [string, React.ReactNode][] = [
     ["Email", <a key="e" href={`mailto:${a.email}`} className="text-accent hover:underline">{a.email}</a>],
     ["WhatsApp", <a key="w" href={`https://wa.me/${String(a.phone).replace(/\D/g, "").replace(/^0/, "62")}`} target="_blank" rel="noreferrer" className="text-accent hover:underline">{a.phone}</a>],
-    ["Last education", educationLabel(a.education)],
-    ["Looking for", lookingForLabel(a.looking_for)],
-    ["School / university", a.institution],
-    ["Major", a.major],
-    ["Year / semester", a.study_year],
+    ["Pendidikan", educationLabel(a.education)],
+    [school ? "Sekolah" : "Kampus", a.institution],
+    ...(a.major ? [["Jurusan", a.major] as [string, React.ReactNode]] : []),
+    [school ? "Kelas" : a.work_status ? (studying ? "Semester" : "Tahun lulus") : "Tahun / semester", a.study_year],
+    ...(work ? [["Kegiatan", work] as [string, React.ReactNode]] : []),
+    ["Ingin membahas", a.concern_other ? `${lookingForLabel(a.looking_for)}: ${a.concern_other}` : lookingForLabel(a.looking_for)],
     ["LinkedIn", a.linkedin_url ? <ExternalLink key="l" href={a.linkedin_url} /> : "—"],
     ["Topic", topic.data?.name_en ?? "—"],
     ["Queue number", queueLabel(topic.data?.name_en, a.queue_number, a.visit_kind)],
@@ -64,7 +68,7 @@ export default async function ApplicantPage({ params }: { params: Promise<{ id: 
           </section>
           <TextBlock title="Career goals" text={a.career_goals} />
           <TextBlock title="Skills" text={a.skills} />
-          <TextBlock title="Motivation" text={a.motivation} />
+          {a.motivation && <TextBlock title="Motivation" text={a.motivation} />}
           <section className="card">
             <h2 className="section-title">Portfolio</h2>
             <div className="mt-2 space-y-2 text-sm">
