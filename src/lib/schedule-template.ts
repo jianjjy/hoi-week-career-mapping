@@ -9,12 +9,13 @@ const STARTS: Record<Day, string[]> = {
 };
 
 export const SCHEDULE_TEMPLATES = [
-  { key: "indo-tv", label: "Indo TV · Hari 1", day: 1 as Day, pattern: "SSSSWWWW" },
-  { key: "ari", label: "Ari · Hari 1", day: 1 as Day, pattern: "WWWWSSSS" },
-  { key: "ainaki", label: "Ainaki · Hari 1", day: 1 as Day, pattern: "SSSSWWWW" },
+  { key: "gisella", label: "Gisella Ivone · Hari 1", day: 1 as Day, pattern: "SSSSWWWW" },
+  { key: "ali", label: "Ali · Hari 1", day: 1 as Day, pattern: "WWWWSSSS" },
+  { key: "lucky", label: "Lucky · Hari 1", day: 1 as Day, pattern: "SSSSWWWW" },
   { key: "tonny", label: "Tonny · Hari 2", day: 2 as Day, pattern: "SSSSWWWW" },
-  { key: "gisella-sophia", label: "Gisella/Sophia · Hari 2", day: 2 as Day, pattern: "SSxxxWWW" },
   { key: "andang", label: "Andang · Hari 2", day: 2 as Day, pattern: "WWWWSSSS" },
+  { key: "deddy", label: "Deddy · Hari 2", day: 2 as Day, pattern: "SSxxWWWW" },
+  { key: "irvan", label: "Irvan · Hari 2", day: 2 as Day, pattern: "WWxxSSSS" },
 ] as const;
 
 const addMinutes = (hhmm: string, add: number) => {
