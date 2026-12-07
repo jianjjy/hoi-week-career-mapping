@@ -13,7 +13,7 @@ import { fmtDateTime } from "@/lib/time";
 import type { OpenSlot } from "@/lib/open-slots";
 import { dayLabel, todayEventDay, type Day, type EventDays } from "@/lib/slots";
 
-export type PublicTopic = { id: string; name_en: string; name_id: string };
+export type PublicTopic = { id: string; name_en: string; name_id: string; choose_mentor: boolean };
 
 type Props = {
   topics: PublicTopic[];
@@ -77,7 +77,14 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
   const hasSchedule = Object.keys(topicDays).length > 0;
   const shownTopics =
     mode === "walk_in" && hasSchedule ? topics.filter((x) => (topicDays[x.id] ?? []).includes(walkDay)) : topics;
-  const topicSlots = slots.filter((x) => x.topicId === topicId);
+  // Topics with "applicants pick their mentor" on: booking first picks a mentor ("" = whoever is free).
+  const [mentorId, setMentorId] = useState("");
+  const chooseMentor = mode === "scheduled" && !!topics.find((x) => x.id === topicId)?.choose_mentor;
+  const allTopicSlots = slots.filter((x) => x.topicId === topicId);
+  const mentors = [...new Map(allTopicSlots.flatMap((x) => x.mentors).map((m) => [m.id, m])).values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const topicSlots = chooseMentor && mentorId ? allTopicSlots.filter((x) => x.mentors.some((m) => m.id === mentorId)) : allTopicSlots;
   // On the booking page the walk-in link only appears on an event day, once no scheduled time is left that day
   // (for the chosen topic, or for any topic while none is chosen).
   const today = todayEventDay(eventDays);
@@ -166,6 +173,7 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
         visit,
         slotDay: Number(slotKey.split("|")[0]) || 0,
         slotStart: slotKey.split("|")[1] ?? "",
+        instructorId: chooseMentor ? mentorId : "",
       });
       if (result.ok) {
         try {
@@ -421,6 +429,7 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
                     onChange={() => {
                       setTopicId(topic.id);
                       setSlotKey("");
+                      setMentorId("");
                     }}
                     className="accent-[var(--accent)]"
                   />
@@ -444,6 +453,26 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
               </Link>
             )}
           </p>
+          {chooseMentor && mentors.length > 0 && (
+            <fieldset>
+              <legend className="label">{t.pickMentor}</legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {[{ id: "", name: t.anyMentor }, ...mentors].map((m) => (
+                  <Choice
+                    key={m.id || "any"}
+                    name="mentor"
+                    value={m.id}
+                    checked={mentorId === m.id}
+                    onChange={() => {
+                      setMentorId(m.id);
+                      setSlotKey("");
+                    }}
+                    label={m.name}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
           {visit === "scheduled" && (
             <fieldset>
               <legend className="label">

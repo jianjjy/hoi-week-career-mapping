@@ -170,6 +170,8 @@ export default async function AdminPage({
             <h2 className="section-title">Topics</h2>
             <p className="mt-1 text-sm text-muted">
               Each topic has its own queue. Any active instructor of that topic can call the next person.
+              Tick &quot;Applicants pick their mentor&quot; to let people choose a mentor when booking a time on /jadwal;
+              untick it and the site assigns whoever is free. The walk-in queue always goes to the next free mentor.
             </p>
             <div className="mt-4 space-y-3">
               {topicList.map((t) => {
@@ -509,7 +511,11 @@ function PasswordForm({ email, tab }: { email: string; tab: "instructors" | "adm
   );
 }
 
-function TopicFields({ t }: { t?: { name_en: string; name_id: string; sort: number; active: boolean } }) {
+function TopicFields({
+  t,
+}: {
+  t?: { name_en: string; name_id: string; sort: number; active: boolean; choose_mentor?: boolean };
+}) {
   return (
     <>
       <label className="block">
@@ -526,6 +532,9 @@ function TopicFields({ t }: { t?: { name_en: string; name_id: string; sort: numb
       </label>
       <label className="flex items-center gap-2 pb-2 text-sm">
         <input name="active" type="checkbox" defaultChecked={t?.active ?? true} className="h-4 w-4" /> Active
+      </label>
+      <label className="flex items-center gap-2 pb-2 text-sm" title="On /jadwal, applicants pick the mentor they want, then a time of that mentor. Off: the site assigns whoever is free.">
+        <input name="choose_mentor" type="checkbox" defaultChecked={t?.choose_mentor ?? false} className="h-4 w-4" /> Applicants pick their mentor
       </label>
     </>
   );

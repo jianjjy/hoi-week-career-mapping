@@ -72,6 +72,8 @@ export type RegistrationInput = {
   visit: "walk_in" | "scheduled";
   slotDay: number;
   slotStart: string;
+  /** Mentor picked on /jadwal when the topic allows it; "" = whoever is free. */
+  instructorId: string;
 };
 
 export type RegistrationResult =
@@ -187,9 +189,22 @@ export async function submitRegistration(raw: RegistrationInput): Promise<Regist
     p_portfolio_url: input.portfolioUrl,
     p_language: raw.language === "id" ? "id" : "en",
   };
-  const { data, error } = scheduled
-    ? await db.rpc("join_queue_scheduled", { ...args, p_day: raw.slotDay, p_start: raw.slotStart })
-    : await db.rpc("join_queue", args);
+  // A picked mentor only counts on a scheduled booking, for a topic that allows choosing.
+  let mentor: string | null = null;
+  const wanted = clean(raw.instructorId, 36);
+  if (scheduled && UUID_RE.test(wanted)) {
+    const [topic, instructor] = await Promise.all([
+      db.from("topics").select("*").eq("id", input.topicId).maybeSingle(),
+      db.from("instructors").select("id").eq("id", wanted).eq("topic_id", input.topicId).eq("active", true).maybeSingle(),
+    ]);
+    if (topic.data?.choose_mentor === true && instructor.data) mentor = wanted;
+  }
+
+  const { data, error } = !scheduled
+    ? await db.rpc("join_queue", args)
+    : mentor
+      ? await db.rpc("join_queue_scheduled_mentor", { ...args, p_day: raw.slotDay, p_start: raw.slotStart, p_instructor: mentor })
+      : await db.rpc("join_queue_scheduled", { ...args, p_day: raw.slotDay, p_start: raw.slotStart });
 
   if (error) {
     const known: ErrorCode[] = ["QUEUE_CLOSED", "INVALID_TOPIC", "SLOT_TAKEN"];
