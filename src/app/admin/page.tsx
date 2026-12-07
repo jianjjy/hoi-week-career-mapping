@@ -53,7 +53,7 @@ export default async function AdminPage({
     db.from("instructors").select("*").order("name"),
     db
       .from("applicants")
-      .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, joined_at, created_at")
+      .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, visit_kind, joined_at, created_at")
       .order("joined_at", { ascending: false, nullsFirst: false }),
     db.from("admins").select("*").order("email"),
     db.from("instructor_slots").select("id, instructor_id, day, start_time, end_time, kind").order("day").order("start_time"),
@@ -403,7 +403,7 @@ export default async function AdminPage({
                 <tbody>
                   {applicantList.map((a) => (
                     <tr key={a.id}>
-                      <td className="font-semibold tabular-nums">{queueLabel(topicName.get(a.topic_id), a.queue_number)}</td>
+                      <td className="font-semibold tabular-nums">{queueLabel(topicName.get(a.topic_id), a.queue_number, a.visit_kind)}</td>
                       <td>
                         <Link href={`/instructor/applicants/${a.id}`} className="font-medium text-accent hover:underline">
                           {a.full_name}

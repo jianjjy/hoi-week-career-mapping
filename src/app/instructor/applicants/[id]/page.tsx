@@ -36,7 +36,7 @@ export default async function ApplicantPage({ params }: { params: Promise<{ id: 
     ["Year / semester", a.study_year],
     ["LinkedIn", a.linkedin_url ? <ExternalLink key="l" href={a.linkedin_url} /> : "—"],
     ["Topic", topic.data?.name_en ?? "—"],
-    ["Queue number", queueLabel(topic.data?.name_en, a.queue_number)],
+    ["Queue number", queueLabel(topic.data?.name_en, a.queue_number, a.visit_kind)],
     ["Status", a.queue_status ? STATUS_LABEL[a.queue_status as QueueStatus] : "—"],
     ["Instructor", instructor?.data?.name ?? "—"],
     ["Joined", `${fmtDateTime(a.joined_at ?? a.created_at)} WIB`],
