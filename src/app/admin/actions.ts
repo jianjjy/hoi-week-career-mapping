@@ -7,8 +7,9 @@ import { adminDb, BUCKET } from "@/lib/supabase/admin";
 import { localInputToISO } from "@/lib/time";
 import { templateSlots } from "@/lib/schedule-template";
 import { isDay, isKind } from "@/lib/slots";
+import { TABLE_NUMBERS } from "@/lib/tables";
 
-type Tab = "event" | "topics" | "instructors" | "schedule" | "queue" | "admins";
+type Tab = "event" | "topics" | "instructors" | "tables" | "schedule" | "queue" | "admins";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 
@@ -58,6 +59,7 @@ export async function saveTopic(fd: FormData) {
     name_id: str(fd, "name_id") || str(fd, "name_en"),
     sort: Number(str(fd, "sort")) || 0,
     active: fd.get("active") === "on",
+    choose_mentor: fd.get("choose_mentor") === "on",
   };
   if (!row.name_en) back("topics", "The English name is required.");
   const db = adminDb();
@@ -73,6 +75,25 @@ export async function deleteTopic(fd: FormData) {
     "23503": "This topic still has instructors or applicants. Move them first, or untick Active to hide it.",
   });
   back("topics", undefined, "Topic deleted.");
+}
+
+// ---------- Tables (which instructor sits at Meja 1-4, per day) ----------
+
+export async function saveTables(fd: FormData) {
+  await requireAdmin();
+  const day = Number(str(fd, "day"));
+  if (!isDay(day)) back("tables", "Unknown day.");
+  const rows = TABLE_NUMBERS.map((n) => ({ day, table_no: n, instructor_id: str(fd, `table_${n}`) || null }));
+  const picked = rows.map((r) => r.instructor_id).filter(Boolean);
+  if (new Set(picked).size !== picked.length) back("tables", `Hari ${day}: an instructor can sit at only one table.`);
+  const db = adminDb();
+  // Clear first so swapping two instructors does not hit the one-table-per-instructor rule.
+  const cleared = await db.from("event_tables").update({ instructor_id: null }).eq("day", day);
+  check("tables", cleared.error);
+  const { error } = await db.from("event_tables").upsert(rows, { onConflict: "day,table_no" });
+  check("tables", error, { event_tables: "The tables are not set up yet. Run the SQL for tables (0011) in Supabase first." });
+  revalidatePath("/board");
+  back("tables", undefined, `Hari ${day} tables saved.`);
 }
 
 // ---------- Instructors ----------

@@ -4,8 +4,10 @@ import { requireAdmin } from "@/lib/auth";
 import { adminDb } from "@/lib/supabase/admin";
 import { fmtTime, isoToLocalInput } from "@/lib/time";
 import { queueLabel, STATUS_LABEL, type QueueStatus } from "@/lib/queue";
+import { lookingForLabel, studySummary } from "@/lib/options";
 import { SCHEDULE_TEMPLATES } from "@/lib/schedule-template";
 import { dayLabel, KIND_LABEL, timeRange, type Slot } from "@/lib/slots";
+import { TABLE_NUMBERS, tableName, type TableRow } from "@/lib/tables";
 import {
   addAdmin,
   addSlot,
@@ -19,6 +21,7 @@ import {
   removeApplicant,
   requeue,
   saveInstructor,
+  saveTables,
   saveTopic,
   setPassword,
   setQueueOpen,
@@ -32,6 +35,7 @@ const TABS = [
   ["event", "Pengaturan & QR"],
   ["topics", "Topik"],
   ["instructors", "Instruktur"],
+  ["tables", "Meja"],
   ["schedule", "Jadwal"],
   ["admins", "Admin"],
 ] as const;
@@ -47,17 +51,19 @@ export default async function AdminPage({
   const tab: Tab = (TABS.find(([k]) => k === params.tab)?.[0] ?? "queue") as Tab;
   const db = adminDb();
 
-  const [settings, topics, instructors, applicants, admins, slotsRes] = await Promise.all([
+  const [settings, topics, instructors, applicants, admins, slotsRes, tablesRes] = await Promise.all([
     db.from("settings").select("event_name, registration_deadline, slot_minutes, queue_open, day1_date, day2_date").eq("id", 1).single(),
     db.from("topics").select("*").order("sort").order("name_en"),
     db.from("instructors").select("*").order("name"),
     db
       .from("applicants")
-      .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, visit_kind, joined_at, created_at")
+      .select("id, full_name, email, topic_id, instructor_id, queue_number, queue_status, visit_kind, joined_at, created_at, education, institution, major, study_year, looking_for")
       .order("joined_at", { ascending: false, nullsFirst: false }),
     db.from("admins").select("*").order("email"),
     db.from("instructor_slots").select("id, instructor_id, day, start_time, end_time, kind").order("day").order("start_time"),
+    db.from("event_tables").select("day, table_no, instructor_id"),
   ]);
+  const tableRows = (tablesRes.data ?? []) as TableRow[];
   const slotList = (slotsRes.data ?? []) as Slot[];
   const bookedSlotIds = new Set(
     ((await db.from("applicants").select("slot_id").not("slot_id", "is", null)).data ?? []).map((b) => b.slot_id as string),
@@ -169,6 +175,8 @@ export default async function AdminPage({
             <h2 className="section-title">Topics</h2>
             <p className="mt-1 text-sm text-muted">
               Each topic has its own queue. Any active instructor of that topic can call the next person.
+              Tick &quot;Applicants pick their mentor&quot; to let people choose a mentor when booking a time on /jadwal;
+              untick it and the site assigns whoever is free. The walk-in queue always goes to the next free mentor.
             </p>
             <div className="mt-4 space-y-3">
               {topicList.map((t) => {
@@ -207,8 +215,9 @@ export default async function AdminPage({
             <h2 className="section-title">Instructors</h2>
             <p className="mt-1 text-sm text-muted">
               Instructors sign in at <span className="font-medium text-ink">/login</span> with the email listed here and a
-              password you set below. Send each instructor their password privately. The desk or table name is what
-              applicants see when they are called (&quot;Please go to Table 2&quot;); if empty, they see the instructor&apos;s name.
+              password you set below. Send each instructor their password privately. Pick each instructor&apos;s table in the{" "}
+              <Link href="/admin?tab=tables" className="underline">Meja</Link> tab; applicants are told &quot;Meja 2&quot; when called. The desk
+              field below is only used when no table is picked.
             </p>
             <div className="mt-4 space-y-3">
               {instructorList.map((i) => {
@@ -242,6 +251,59 @@ export default async function AdminPage({
               <InstructorFields topics={topicList} />
               <button className="btn-primary">Add instructor</button>
             </form>
+          </section>
+        )}
+
+        {tab === "tables" && (
+          <section className="card">
+            <h2 className="section-title">Meja (tables)</h2>
+            <p className="mt-1 text-sm text-muted">
+              Pick who sits at each of the {TABLE_NUMBERS.length} tables, per day. The board shows one card per table, and applicants
+              are told &quot;{tableName(2)}&quot; when they are called. Instructors with slots that day are listed first.
+            </p>
+            {tableRows.length === 0 && (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                The tables are not set up in the database yet. Run the tables SQL (migration 0011) in the Supabase SQL Editor first.
+              </p>
+            )}
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {([1, 2] as const).map((day) => {
+                const working = new Set(slotList.filter((x) => x.day === day).map((x) => x.instructor_id));
+                const options = [...instructorList]
+                  .filter((i) => i.active)
+                  .sort((a, b) => Number(working.has(b.id)) - Number(working.has(a.id)) || a.name.localeCompare(b.name));
+                return (
+                  <form key={day} action={saveTables} className="rounded-xl border border-line p-4">
+                    <input type="hidden" name="day" value={day} />
+                    <h3 className="font-semibold">{dayLabel(day, { day1_date: s?.day1_date ?? null, day2_date: s?.day2_date ?? null })}</h3>
+                    <div className="mt-3 space-y-2">
+                      {TABLE_NUMBERS.map((n) => {
+                        const current = tableRows.find((r) => r.day === day && r.table_no === n)?.instructor_id ?? "";
+                        return (
+                          <label key={n} className="flex items-center gap-3">
+                            <span className="w-16 text-sm font-medium">{tableName(n)}</span>
+                            <select name={`table_${n}`} defaultValue={current} className="input flex-1">
+                              <option value="">(kosong)</option>
+                              {options.map((i) => (
+                                <option key={i.id} value={i.id}>
+                                  {i.name} · {topicName.get(i.topic_id) ?? ""}
+                                  {working.has(i.id) ? "" : " (no slots this day)"}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <button className="btn-primary mt-4">Save Hari {day}</button>
+                  </form>
+                );
+              })}
+            </div>
+            <p className="mt-4 text-sm text-muted">
+              Board for the TV: <Link href="/board?day=1" className="underline">/board?day=1</Link> ·{" "}
+              <Link href="/board?day=2" className="underline">/board?day=2</Link>
+            </p>
           </section>
         )}
 
@@ -409,8 +471,12 @@ export default async function AdminPage({
                           {a.full_name}
                         </Link>
                         <div className="text-xs text-muted">{a.email}</div>
+                        <div className="text-xs text-muted">{studySummary(a)}</div>
                       </td>
-                      <td>{topicName.get(a.topic_id)}</td>
+                      <td>
+                        {topicName.get(a.topic_id)}
+                        <div className="text-xs text-muted">{lookingForLabel(a.looking_for)}</div>
+                      </td>
                       <td>
                         {a.queue_status ? STATUS_LABEL[a.queue_status as QueueStatus] : "—"}
                         {a.instructor_id && <div className="text-xs text-muted">{instructorName.get(a.instructor_id)}</div>}
@@ -504,7 +570,11 @@ function PasswordForm({ email, tab }: { email: string; tab: "instructors" | "adm
   );
 }
 
-function TopicFields({ t }: { t?: { name_en: string; name_id: string; sort: number; active: boolean } }) {
+function TopicFields({
+  t,
+}: {
+  t?: { name_en: string; name_id: string; sort: number; active: boolean; choose_mentor?: boolean };
+}) {
   return (
     <>
       <label className="block">
@@ -521,6 +591,9 @@ function TopicFields({ t }: { t?: { name_en: string; name_id: string; sort: numb
       </label>
       <label className="flex items-center gap-2 pb-2 text-sm">
         <input name="active" type="checkbox" defaultChecked={t?.active ?? true} className="h-4 w-4" /> Active
+      </label>
+      <label className="flex items-center gap-2 pb-2 text-sm" title="On /jadwal, applicants pick the mentor they want, then a time of that mentor. Off: the site assigns whoever is free.">
+        <input name="choose_mentor" type="checkbox" defaultChecked={t?.choose_mentor ?? false} className="h-4 w-4" /> Applicants pick their mentor
       </label>
     </>
   );

@@ -5,6 +5,8 @@ import { requireStaff } from "@/lib/auth";
 import { notifyApplicant } from "@/lib/push";
 import { queueLabel } from "@/lib/queue";
 import { adminDb } from "@/lib/supabase/admin";
+import { defaultEventDay, type Day } from "@/lib/slots";
+import { placeOf } from "@/lib/tables";
 
 type Finish = "done" | "no_show";
 const asFinish = (v: FormDataEntryValue | null): Finish => (v === "no_show" ? "no_show" : "done");
@@ -20,16 +22,19 @@ async function notifyCalled(applicantId: string) {
   const db = adminDb();
   const { data: a } = await db
     .from("applicants")
-    .select("id, ticket_token, queue_number, visit_kind, language, topic_id, instructor_id")
+    .select("id, ticket_token, queue_number, visit_kind, language, topic_id, instructor_id, slot_id")
     .eq("id", applicantId)
     .single();
   if (!a) return;
-  const [topic, inst] = await Promise.all([
+  const [topic, settings, slot] = await Promise.all([
     db.from("topics").select("name_en").eq("id", a.topic_id).single(),
-    db.from("instructors").select("name, desk").eq("id", a.instructor_id).single(),
+    db.from("settings").select("day1_date, day2_date").eq("id", 1).single(),
+    a.slot_id ? db.from("instructor_slots").select("day").eq("id", a.slot_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const label = queueLabel(topic.data?.name_en, a.queue_number, a.visit_kind);
-  const place = inst.data?.desk?.trim() || inst.data?.name || "";
+  const day = ((slot.data as { day: Day } | null)?.day ??
+    defaultEventDay({ day1_date: settings.data?.day1_date ?? null, day2_date: settings.data?.day2_date ?? null })) as Day;
+  const place = a.instructor_id ? await placeOf(db, a.instructor_id, day) : "";
   await notifyApplicant(a.id, {
     title: `Giliranmu! ${label}`,
     body: `Silakan menuju ke ${place || "area career mapping"} sekarang.`,

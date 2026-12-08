@@ -8,12 +8,12 @@ import { dict, type ErrorCode, type Lang } from "@/lib/i18n";
 import { CV_MAX, PORTFOLIO_MAX } from "@/lib/limits";
 import { browserStorage } from "@/lib/supabase/browser";
 import { BUCKET_NAME } from "@/lib/bucket";
-import { EDUCATION, LOOKING_FOR } from "@/lib/options";
+import { CONCERNS, EDUCATION, GRADUATED, SCHOOL_CLASSES, WORK_STATUS, educationGroup, workStatus } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
 import type { OpenSlot } from "@/lib/open-slots";
 import { dayLabel, todayEventDay, type Day, type EventDays } from "@/lib/slots";
 
-export type PublicTopic = { id: string; name_en: string; name_id: string };
+export type PublicTopic = { id: string; name_en: string; name_id: string; choose_mentor: boolean };
 
 type Props = {
   topics: PublicTopic[];
@@ -35,13 +35,15 @@ const empty = {
   phone: "",
   education: "",
   lookingFor: "",
+  concernOther: "",
   institution: "",
   major: "",
   studyYear: "",
+  workStatus: "",
+  currentJob: "",
   linkedinUrl: "",
   careerGoals: "",
   skills: "",
-  motivation: "",
   portfolioUrl: "",
 };
 
@@ -55,6 +57,14 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
   const [fields, setFields] = useState(empty);
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setFields((f) => ({ ...f, [k]: e.target.value }));
+  // Education level decides which study/work questions appear.
+  const eduGroup = educationGroup(fields.education);
+  const schoolGraduated = eduGroup === "school" && fields.studyYear === GRADUATED;
+  const askWork = eduGroup === "uni" || schoolGraduated;
+  const work = workStatus(fields.workStatus);
+  const workOptions = eduGroup === "uni" ? WORK_STATUS : WORK_STATUS.filter((w) => !w.studying);
+  const pickEducation = (e: React.ChangeEvent<HTMLSelectElement>) =>
+    setFields((f) => ({ ...f, education: e.target.value, studyYear: "", workStatus: "", currentJob: "", major: "" }));
 
   const router = useRouter();
   const [topicId, setTopicId] = useState("");
@@ -67,7 +77,14 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
   const hasSchedule = Object.keys(topicDays).length > 0;
   const shownTopics =
     mode === "walk_in" && hasSchedule ? topics.filter((x) => (topicDays[x.id] ?? []).includes(walkDay)) : topics;
-  const topicSlots = slots.filter((x) => x.topicId === topicId);
+  // Topics with "applicants pick their mentor" on: booking first picks a mentor ("" = whoever is free).
+  const [mentorId, setMentorId] = useState("");
+  const chooseMentor = mode === "scheduled" && !!topics.find((x) => x.id === topicId)?.choose_mentor;
+  const allTopicSlots = slots.filter((x) => x.topicId === topicId);
+  const mentors = [...new Map(allTopicSlots.flatMap((x) => x.mentors).map((m) => [m.id, m])).values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const topicSlots = chooseMentor && mentorId ? allTopicSlots.filter((x) => x.mentors.some((m) => m.id === mentorId)) : allTopicSlots;
   // On the booking page the walk-in link only appears on an event day, once no scheduled time is left that day
   // (for the chosen topic, or for any topic while none is chosen).
   const today = todayEventDay(eventDays);
@@ -112,6 +129,7 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!fields.lookingFor || (fields.lookingFor === "other" && !fields.concernOther.trim())) return setError("REQUIRED");
     if (!topicId) return setError("INVALID_TOPIC");
     if (visit === "scheduled" && !slotKey) return setError("SLOT_MISSING");
     if (!cvFile) return setError("CV_MISSING");
@@ -155,6 +173,7 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
         visit,
         slotDay: Number(slotKey.split("|")[0]) || 0,
         slotStart: slotKey.split("|")[1] ?? "",
+        instructorId: chooseMentor ? mentorId : "",
       });
       if (result.ok) {
         try {
@@ -229,7 +248,7 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
               <input className="input" type="tel" value={fields.phone} onChange={set("phone")} required autoComplete="tel" />
             </Field>
             <Field label={t.education} required>
-              <select className="input" value={fields.education} onChange={set("education")} required>
+              <select className="input" value={fields.education} onChange={pickEducation} required>
                 <option value="" disabled>
                   {t.choose}
                 </option>
@@ -241,42 +260,80 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
               </select>
             </Field>
           </div>
-          <fieldset>
-            <legend className="label">
-              {t.lookingFor} <span className="text-accent">*</span>
-            </legend>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {LOOKING_FOR.map((o) => (
-                <label
-                  key={o.code}
-                  className={`flex cursor-pointer items-center gap-3 rounded-[10px] border px-3 py-2.5 text-sm transition ${
-                    fields.lookingFor === o.code ? "border-accent bg-accent-soft" : "border-line hover:border-muted"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="lookingFor"
-                    value={o.code}
-                    checked={fields.lookingFor === o.code}
-                    onChange={set("lookingFor")}
-                    className="accent-[var(--accent)]"
-                  />
-                  {o[lang]}
-                </label>
-              ))}
+          {eduGroup === "school" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t.schoolName} required>
+                <input className="input" value={fields.institution} onChange={set("institution")} placeholder={t.schoolNamePh} required />
+              </Field>
+              <Field label={t.schoolClass} required>
+                <select className="input" value={fields.studyYear} onChange={set("studyYear")} required>
+                  <option value="" disabled>
+                    {t.choose}
+                  </option>
+                  {[...(SCHOOL_CLASSES[fields.education] ?? []), GRADUATED].map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {fields.education === "SMA" && (
+                <Field label={t.schoolMajor}>
+                  <input className="input" value={fields.major} onChange={set("major")} placeholder={t.schoolMajorPh} />
+                </Field>
+              )}
             </div>
-          </fieldset>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t.institution} required>
-              <input className="input" value={fields.institution} onChange={set("institution")} required />
-            </Field>
-            <Field label={t.major} required>
-              <input className="input" value={fields.major} onChange={set("major")} required />
-            </Field>
-            <Field label={t.studyYear} required>
-              <input className="input" value={fields.studyYear} onChange={set("studyYear")} placeholder={t.studyYearPh} required />
-            </Field>
-          </div>
+          )}
+          {eduGroup === "uni" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t.uniName} required>
+                <input className="input" value={fields.institution} onChange={set("institution")} required />
+              </Field>
+              <Field label={t.uniMajor} required>
+                <input className="input" value={fields.major} onChange={set("major")} required />
+              </Field>
+            </div>
+          )}
+          {askWork && (
+            <fieldset>
+              <legend className="label">
+                {t.workStatus} <span className="text-accent">*</span>
+              </legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {workOptions.map((o) => (
+                  <Choice
+                    key={o.code}
+                    name="workStatus"
+                    value={o.code}
+                    checked={fields.workStatus === o.code}
+                    onChange={set("workStatus")}
+                    label={o[lang]}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {askWork && work && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {eduGroup === "uni" && (
+                <Field label={work.studying ? t.semester : t.gradYear} required>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    value={fields.studyYear}
+                    onChange={set("studyYear")}
+                    placeholder={work.studying ? t.semesterPh : t.gradYearPh}
+                    required
+                  />
+                </Field>
+              )}
+              {work.working && (
+                <Field label={t.currentJob}>
+                  <input className="input" value={fields.currentJob} onChange={set("currentJob")} placeholder={t.currentJobPh} />
+                </Field>
+              )}
+            </div>
+          )}
           <Field label={t.linkedin}>
             <input className="input" type="url" value={fields.linkedinUrl} onChange={set("linkedinUrl")} placeholder="https://linkedin.com/in/…" />
           </Field>
@@ -286,9 +343,37 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
           <Field label={t.skills} required>
             <textarea className="input min-h-20" value={fields.skills} onChange={set("skills")} placeholder={t.skillsPh} required />
           </Field>
-          <Field label={t.motivation} required>
-            <textarea className="input min-h-24" value={fields.motivation} onChange={set("motivation")} required />
-          </Field>
+        </section>
+
+        <section className="card space-y-4">
+          <fieldset>
+            <legend className="section-title">
+              {t.lookingFor} <span className="text-accent">*</span>
+            </legend>
+            <p className="mt-1 text-sm text-muted">{t.lookingForHint}</p>
+            {CONCERNS.map((g) => (
+              <div key={g.group} className="mt-4">
+                {g.items.length > 1 && <p className="label text-muted">{g.group}</p>}
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {g.items.map((o) => (
+                    <Choice
+                      key={o.code}
+                      name="lookingFor"
+                      value={o.code}
+                      checked={fields.lookingFor === o.code}
+                      onChange={set("lookingFor")}
+                      label={o[lang]}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </fieldset>
+          {fields.lookingFor === "other" && (
+            <Field label={t.concernOther} required>
+              <input className="input" value={fields.concernOther} onChange={set("concernOther")} maxLength={300} required />
+            </Field>
+          )}
         </section>
 
         <section className="card space-y-4">
@@ -344,6 +429,7 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
                     onChange={() => {
                       setTopicId(topic.id);
                       setSlotKey("");
+                      setMentorId("");
                     }}
                     className="accent-[var(--accent)]"
                   />
@@ -367,6 +453,26 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
               </Link>
             )}
           </p>
+          {chooseMentor && mentors.length > 0 && (
+            <fieldset>
+              <legend className="label">{t.pickMentor}</legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {[{ id: "", name: t.anyMentor }, ...mentors].map((m) => (
+                  <Choice
+                    key={m.id || "any"}
+                    name="mentor"
+                    value={m.id}
+                    checked={mentorId === m.id}
+                    onChange={() => {
+                      setMentorId(m.id);
+                      setSlotKey("");
+                    }}
+                    label={m.name}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
           {visit === "scheduled" && (
             <fieldset>
               <legend className="label">
@@ -485,6 +591,31 @@ function Field({
       </span>
       <div className="mt-1">{children}</div>
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
+    </label>
+  );
+}
+
+function Choice({
+  name,
+  value,
+  checked,
+  onChange,
+  label,
+}: {
+  name: string;
+  value: string;
+  checked: boolean;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  label: string;
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-center gap-3 rounded-[10px] border px-3 py-2.5 text-sm transition ${
+        checked ? "border-accent bg-accent-soft" : "border-line hover:border-muted"
+      }`}
+    >
+      <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="accent-[var(--accent)]" />
+      {label}
     </label>
   );
 }

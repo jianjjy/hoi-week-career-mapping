@@ -1,7 +1,8 @@
 import "server-only";
 import { adminDb } from "./supabase/admin";
 import { queueLabel, type QueueStatus } from "./queue";
-import { dayLabel, timeRange, type Day } from "./slots";
+import { dayLabel, defaultEventDay, timeRange, type Day } from "./slots";
+import { placeOf } from "./tables";
 
 export type TicketInfo = {
   label: string;
@@ -35,7 +36,7 @@ export async function getTicket(token: string): Promise<TicketInfo | null> {
   if (!a || !a.queue_status) return null;
 
   const scheduled = a.visit_kind === "scheduled";
-  const [topic, settings, aheadRes, instructorCount, instructor, slotRes] = await Promise.all([
+  const [topic, settings, aheadRes, instructorCount, slotRes] = await Promise.all([
     db.from("topics").select("name_en, name_id").eq("id", a.topic_id).single(),
     db.from("settings").select("slot_minutes, day1_date, day2_date").eq("id", 1).single(),
     a.queue_status === "waiting" && !scheduled
@@ -48,22 +49,22 @@ export async function getTicket(token: string): Promise<TicketInfo | null> {
           .lt("queue_number", a.queue_number)
       : Promise.resolve({ count: 0 }),
     db.from("instructors").select("id", { count: "exact", head: true }).eq("topic_id", a.topic_id).eq("active", true),
-    a.instructor_id && a.queue_status === "called"
-      ? db.from("instructors").select("name, desk").eq("id", a.instructor_id).maybeSingle()
-      : Promise.resolve({ data: null }),
     scheduled && a.slot_id
       ? db.from("instructor_slots").select("day, start_time, end_time, instructor_id").eq("id", a.slot_id).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
   const slotRow = slotRes.data as { day: Day; start_time: string; end_time: string; instructor_id: string } | null;
-  const slotDesk = slotRow
-    ? (await db.from("instructors").select("desk").eq("id", slotRow.instructor_id).maybeSingle()).data?.desk?.trim() || null
-    : null;
+  const eventDays = { day1_date: settings.data?.day1_date ?? null, day2_date: settings.data?.day2_date ?? null };
+  const [slotDesk, goTo] = await Promise.all([
+    slotRow ? placeOf(db, slotRow.instructor_id, slotRow.day, false).then((p) => p || null) : Promise.resolve(null),
+    a.instructor_id && a.queue_status === "called"
+      ? placeOf(db, a.instructor_id, slotRow?.day ?? defaultEventDay(eventDays)).then((p) => p || null)
+      : Promise.resolve(null),
+  ]);
 
   const ahead = aheadRes.count ?? 0;
   const minutes = settings.data?.slot_minutes ?? 15;
   const seats = Math.max(1, instructorCount.count ?? 1);
-  const inst = instructor.data as { name: string; desk: string | null } | null;
 
   return {
     label: queueLabel(topic.data?.name_en, a.queue_number, a.visit_kind),
@@ -74,12 +75,12 @@ export async function getTicket(token: string): Promise<TicketInfo | null> {
     status: a.queue_status as QueueStatus,
     ahead,
     waitMinutes: Math.ceil(((ahead + 1) * minutes) / seats),
-    goTo: inst ? inst.desk?.trim() || inst.name : null,
+    goTo,
     calledAt: a.called_at,
     kind: scheduled ? "scheduled" : "walk_in",
     slot: slotRow
       ? {
-          day: dayLabel(slotRow.day, { day1_date: settings.data?.day1_date ?? null, day2_date: settings.data?.day2_date ?? null }),
+          day: dayLabel(slotRow.day, eventDays),
           time: timeRange(slotRow),
           place: slotDesk,
         }
