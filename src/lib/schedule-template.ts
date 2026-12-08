@@ -5,16 +5,21 @@ import type { Day, SlotKind } from "./slots";
 // Letters line up with the start times of that day.
 const STARTS: Record<Day, string[]> = {
   1: ["13:00", "13:15", "14:30", "14:45", "15:00", "15:15", "15:30", "15:45"],
-  2: ["12:30", "12:45", "13:30", "13:45", "15:00", "15:15", "16:00", "16:15"],
+  2: ["10:15", "10:30", "13:30", "13:45", "15:00", "15:15", "16:00", "16:15"],
 };
 
 export const SCHEDULE_TEMPLATES = [
-  { key: "indo-tv", label: "Indo TV · Hari 1", day: 1 as Day, pattern: "SSSSWWWW" },
-  { key: "ari", label: "Ari · Hari 1", day: 1 as Day, pattern: "WWWWSSSS" },
-  { key: "ainaki", label: "Ainaki · Hari 1", day: 1 as Day, pattern: "SSSSWWWW" },
-  { key: "tonny", label: "Tonny · Hari 2", day: 2 as Day, pattern: "SSSSWWWW" },
-  { key: "gisella-sophia", label: "Gisella/Sophia · Hari 2", day: 2 as Day, pattern: "SSxxxWWW" },
-  { key: "andang", label: "Andang · Hari 2", day: 2 as Day, pattern: "WWWWSSSS" },
+  { key: "gisella-1", label: "Gisella · Hari 1", day: 1 as Day, pattern: "SSSSxxxx" },
+  { key: "ali", label: "Ali · Hari 1", day: 1 as Day, pattern: "xxxxSSSS" },
+  { key: "lucky", label: "Lucky · Hari 1", day: 1 as Day, pattern: "SSSSxxxx" },
+  { key: "agung", label: "Agung · Hari 1", day: 1 as Day, pattern: "WWWWxxxx" },
+  { key: "faisal", label: "Faisal · Hari 1", day: 1 as Day, pattern: "WWxxWWWW" },
+  { key: "irvan-1", label: "Irvan · Hari 1", day: 1 as Day, pattern: "xxWWWWWW" },
+  { key: "tonny", label: "Tonny · Hari 2", day: 2 as Day, pattern: "SSWWSSWW" },
+  { key: "deddy", label: "Deddy · Hari 2", day: 2 as Day, pattern: "SSxxxxxx" },
+  { key: "irvan-2", label: "Irvan · Hari 2", day: 2 as Day, pattern: "xxxxWWxx" },
+  { key: "gisella-2", label: "Gisella · Hari 2", day: 2 as Day, pattern: "xxxxxxWW" },
+  { key: "andang", label: "Andang · Hari 2", day: 2 as Day, pattern: "SSWWSSWW" },
 ] as const;
 
 const addMinutes = (hhmm: string, add: number) => {

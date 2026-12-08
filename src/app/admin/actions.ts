@@ -145,7 +145,7 @@ export async function saveEventDays(fd: FormData) {
   back("schedule", undefined, "Tanggal acara disimpan.");
 }
 
-/** Replaces an instructor's slots with one column of the HoI Week schedule. Slots someone already booked are kept. */
+/** Replaces an instructor's slots on the template's day with one column of the HoI Week schedule. Slots someone already booked are kept. */
 export async function applyTemplate(fd: FormData) {
   await requireAdmin();
   const instructorId = str(fd, "instructor_id");
@@ -173,7 +173,11 @@ export async function applyTemplate(fd: FormData) {
       check("schedule", error);
     }
   }
-  const drop = (existing ?? []).filter((e) => !want.has(key(e.day, e.start_time)) && !bookedIds.has(e.id)).map((e) => e.id);
+  // Only that template's day is replaced, so an instructor working both days keeps the other day.
+  const day = tpl[0]?.day;
+  const drop = (existing ?? [])
+    .filter((e) => e.day === day && !want.has(key(e.day, e.start_time)) && !bookedIds.has(e.id))
+    .map((e) => e.id);
   if (drop.length) {
     const { error } = await db.from("instructor_slots").delete().in("id", drop);
     check("schedule", error);
