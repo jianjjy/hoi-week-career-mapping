@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createUploadTargets, fetchOpenSlots, submitRegistration } from "@/app/actions/register";
@@ -11,7 +10,9 @@ import { BUCKET_NAME } from "@/lib/bucket";
 import { CONCERNS, EDUCATION, GRADUATED, SCHOOL_CLASSES, WORK_STATUS, educationGroup, workStatus } from "@/lib/options";
 import { fmtDateTime } from "@/lib/time";
 import type { OpenSlot } from "@/lib/open-slots";
-import { dayLabel, todayEventDay, type Day, type EventDays } from "@/lib/slots";
+import { dayLabel, type Day, type EventDays } from "@/lib/slots";
+
+type Visit = "walk_in" | "scheduled";
 
 export type PublicTopic = { id: string; name_en: string; name_id: string; choose_mentor: boolean };
 
@@ -25,8 +26,8 @@ type Props = {
   /** Event days each topic has instructors on (empty until a schedule exists). */
   topicDays: Record<string, Day[]>;
   defaultDay: Day;
-  /** "/" opens walk-in, "/jadwal" opens booking a time. */
-  mode: "walk_in" | "scheduled";
+  /** Which choice is selected first: "/" opens walk-in, "/jadwal" opens booking a time. Applicants can switch on the page. */
+  mode: Visit;
 };
 
 const empty = {
@@ -49,7 +50,7 @@ const empty = {
 
 const fileKey = (f: File | null) => (f ? `${f.name}:${f.size}:${f.lastModified}` : "");
 
-export default function RegistrationForm({ topics, deadline, closed, openSlots, days, topicDays, defaultDay, mode }: Props) {
+export default function RegistrationForm({ topics, deadline, closed, openSlots, days, topicDays, defaultDay, mode: initialMode }: Props) {
   // The applicant side is Indonesian only.
   const lang: Lang = "id";
   const t = dict[lang];
@@ -68,6 +69,8 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
 
   const router = useRouter();
   const [topicId, setTopicId] = useState("");
+  // One link for both: the applicant picks walk-in or a scheduled time at the top of the form.
+  const [mode, setMode] = useState<Visit>(initialMode);
   const visit = mode;
   const [slotKey, setSlotKey] = useState(""); // "day|HH:MM"
   const [slots, setSlots] = useState(openSlots);
@@ -85,11 +88,18 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
     a.name.localeCompare(b.name),
   );
   const topicSlots = chooseMentor && mentorId ? allTopicSlots.filter((x) => x.mentors.some((m) => m.id === mentorId)) : allTopicSlots;
-  // On the booking page the walk-in link only appears on an event day, once no scheduled time is left that day
-  // (for the chosen topic, or for any topic while none is chosen).
-  const today = todayEventDay(eventDays);
-  const walkInOpen =
-    today !== null && !slots.some((x) => x.day === today && (!topicId || x.topicId === topicId));
+  const switchMode = (next: Visit) => {
+    if (next === mode) return;
+    setMode(next);
+    setTopicId("");
+    setSlotKey("");
+    setMentorId("");
+    setError(null);
+    // Keep the address in step, so a refresh or a shared link opens the same choice.
+    try {
+      window.history.replaceState(null, "", next === "scheduled" ? "/jadwal" : "/");
+    } catch {}
+  };
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [portfolioFile, setPortfolioFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
@@ -235,6 +245,37 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
       )}
 
       <form onSubmit={onSubmit} className="mt-8 space-y-6" noValidate>
+        <section className="card space-y-4">
+          <fieldset>
+            <legend className="section-title">{t.pickVisit}</legend>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(["walk_in", "scheduled"] as const).map((v) => (
+                <label
+                  key={v}
+                  className={`flex cursor-pointer gap-3 rounded-[10px] border-2 p-4 transition ${
+                    mode === v ? "border-accent bg-accent-soft" : "border-line hover:border-muted"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="visit"
+                    value={v}
+                    checked={mode === v}
+                    onChange={() => switchMode(v)}
+                    className="mt-1 accent-[var(--accent)]"
+                  />
+                  <span>
+                    <span className="block text-lg font-bold">{v === "scheduled" ? t.visitScheduled : t.visitWalkIn}</span>
+                    <span className="mt-1 block text-sm text-muted">
+                      {v === "scheduled" ? t.visitScheduledHint : t.visitWalkInHint}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </section>
+
         <section className="card space-y-4">
           <h2 className="section-title">{t.sectionProfile}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -446,12 +487,7 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
           <p className="text-sm text-muted">
             <span className="font-bold text-ink">{visit === "scheduled" ? t.visitScheduled : t.visitWalkIn}</span>
             {" · "}
-            {visit === "scheduled" ? t.visitScheduledHint : t.visitWalkInHint}{" "}
-            {(visit === "walk_in" || walkInOpen) && (
-              <Link href={visit === "scheduled" ? "/" : "/jadwal"} className="font-medium text-accent underline">
-                {visit === "scheduled" ? t.switchToWalkIn : t.switchToScheduled}
-              </Link>
-            )}
+            {visit === "scheduled" ? t.visitScheduledHint : t.visitWalkInHint}
           </p>
           {chooseMentor && mentors.length > 0 && (
             <fieldset>
@@ -483,11 +519,9 @@ export default function RegistrationForm({ topics, deadline, closed, openSlots, 
               ) : topicSlots.length === 0 ? (
                 <p className="mt-2 text-sm text-muted">
                   {t.noSlots}{" "}
-                  {walkInOpen && (
-                    <Link href="/" className="font-medium text-accent underline">
-                      {t.switchToWalkIn}
-                    </Link>
-                  )}
+                  <button type="button" onClick={() => switchMode("walk_in")} className="font-medium text-accent underline">
+                    {t.switchToWalkIn}
+                  </button>
                 </p>
               ) : (
                 ([1, 2] as const).map((day) => {
