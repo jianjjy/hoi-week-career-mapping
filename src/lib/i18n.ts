@@ -14,6 +14,7 @@ export const dict = {
     pickDay: "Which day are you coming?",
     noTopicsToday: "No instructors are working on this day yet.",
     sectionVisit: "How you'll come",
+    pickVisit: "How do you want to join?",
     titleScheduled: "Career Mapping Booking",
     introScheduled:
       "Book a 15-minute career mapping chat with our instructors. Fill in your profile, upload your CV and portfolio, and pick a time.",
@@ -138,6 +139,7 @@ export const dict = {
     pickDay: "Hari apa kamu datang?",
     noTopicsToday: "Belum ada instruktur yang bertugas di hari ini.",
     sectionVisit: "Cara datang",
+    pickVisit: "Mau ikut lewat jalur apa?",
     titleScheduled: "Pesan Jam Career Mapping",
     introScheduled:
       "Pesan jam 15 menit bersama instruktur kami. Isi profilmu, unggah CV dan portofolio, lalu pilih jamnya.",
